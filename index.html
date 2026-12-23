@@ -12630,7 +12630,12 @@ function act(S0,p,a){
 // ================= app state =================
 let S=null,mode=null,me=0,net=null,ui={tool:null,panel:null,sel:null,err:'',shown:-1};
 // mode: 'hot' | 'host' | 'guest'
-const save=()=>{try{if(mode==='hot'||mode==='host')localStorage.setItem('eilandrijk',JSON.stringify({mode,S,me}))}catch(e){}};
+const save=()=>{try{if(S)localStorage.setItem('eilandrijk',JSON.stringify({mode,S,me,t:Date.now()}))}catch(e){}};
+const getSaves=()=>{try{return JSON.parse(localStorage.getItem('eilandrijk-saves')||'[]')}catch(e){return []}};
+const putSaves=a=>{try{localStorage.setItem('eilandrijk-saves',JSON.stringify(a));return true}catch(e){return false}};
+const saveSlot=nm=>{const a=getSaves();a.unshift({id:Date.now(),t:Date.now(),nm:String(nm||'').trim().slice(0,30),S});return putSaves(a.slice(0,12))};
+const when=t=>{if(!t)return '';const d=new Date(t);const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'-'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())};
+const scoreLine=st=>st.P.map((p,i)=>esc(p.name)+' '+vp(st,i,true)).join(' · ');
 const load=()=>{try{return JSON.parse(localStorage.getItem('eilandrijk')||'null')}catch(e){return null}};
 let wl=null;const wake=async()=>{try{if(!wl&&navigator.wakeLock)wl=await navigator.wakeLock.request('screen');wl&&wl.addEventListener('release',()=>wl=null)}catch(e){}};
 document.addEventListener('click',wake);
@@ -12703,14 +12708,14 @@ function home(){
   $('#app').innerHTML=`<div class="wrap" id="home">
     <div class="hero"><h1>Eilandrijk</h1><p>Bouw dorpen, steden en wegen op een eiland. Verzamel grondstoffen, ruil slim en haal als eerste ${WINVP} punten. Werkt zonder internet.</p></div>
     <svg class="homeboard" viewBox="-250 -230 500 460" aria-hidden="true">${boardSVG({})}</svg>
-    ${sv&&sv.S&&sv.S.ph!=='over'?`<div class="card"><h2>Opgeslagen spel</h2><p class="mut" style="margin-top:0">${esc(sv.S.P.map(p=>p.name).join(', '))}</p><button class="big pri" id="bResH"><b style="color:#fff">Verder met ieder z'n eigen telefoon</b><span style="color:#ffe">Jij bent host, de anderen melden zich opnieuw aan via QR-code.</span></button><button class="big" id="bRes" style="margin-bottom:0"><b>Verder op één telefoon</b><span>Doorgeven op dit toestel.</span></button></div>`:''}
+    ${sv&&sv.S&&sv.S.ph!=='over'?resumeCard(sv,'Laatste spel (automatisch bewaard)'):''}
+    ${getSaves().length?`<button class="big" id="bLoad"><b>Spel laden</b><span>${getSaves().length} opgeslagen spel(len)</span></button>`:''}
     <button class="big" id="bHot"><b>Eén telefoon</b><span>Iedereen speelt op dit toestel en geeft het door. Werkt altijd.</span></button>
     <button class="big" id="bHost"><b>Ieder z'n eigen telefoon: spel maken</b><span>Jij bent de host. Collega's koppelen met een QR-code via jouw hotspot.</span></button>
     <button class="big" id="bJoin"><b>Ieder z'n eigen telefoon: meedoen</b><span>Scan de QR-code van de host.</span></button>
     <div class="card"><h2>Zo werkt meerdere telefoons</h2><p class="mut" style="margin:0">1. De host zet zijn <b>hotspot</b> aan (mobiele data mag uit). 2. De anderen verbinden met die wifi. 3. Iedereen opent dit bestand in Chrome. 4. De host tikt per speler op "Speler koppelen" en jullie scannen elkaars QR-code. Test het een keer thuis voordat je vliegt.</p></div>
   </div>`;
-  if($('#bRes'))$('#bRes').onclick=()=>{mode='hot';S=sv.S;ui={tool:null,panel:null,err:'',shown:-1};game()};
-  if($('#bResH'))$('#bResH').onclick=()=>pickHost(sv);
+  bindResume(sv);if($('#bLoad'))$('#bLoad').onclick=loadScreen;
   $('#bHot').onclick=hotSetup;$('#bHost').onclick=hostSetup;$('#bJoin').onclick=joinSetup;
 }
 function nameForm(title,n,onGo,extra){
@@ -12724,6 +12729,15 @@ function nameForm(title,n,onGo,extra){
     document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{cnt=+b.dataset.k;draw()});
     $('#back').onclick=home;$('#go').onclick=()=>{const ns=[...document.querySelectorAll('.nmi')].map((i,k)=>i.value.trim()||('Speler '+(k+1)));onGo(ns)};
   };draw();
+}
+function resumeCard(sv,title){return `<div class="card"><h2>${title}</h2><p class="mut" style="margin-top:0">${when(sv.t)} · ${scoreLine(sv.S)}</p><button class="big pri" id="bResH"><b style="color:#fff">Verder met ieder z'n eigen telefoon</b><span style="color:#ffe">Jij bent host. Iedereen koppelt zich via jou weer aan zijn eigen speler.</span></button><button class="big" id="bRes" style="margin-bottom:0"><b>Verder op één telefoon</b><span>Doorgeven op dit toestel.</span></button></div>`}
+function bindResume(sv){if($('#bRes'))$('#bRes').onclick=()=>{mode='hot';S=sv.S;me=0;H=null;ui={tool:null,panel:null,err:'',shown:-1};save();game()};if($('#bResH'))$('#bResH').onclick=()=>pickHost(sv)}
+function loadScreen(){
+  const a=getSaves();
+  $('#app').innerHTML=`<div class="wrap"><div class="card"><h2>Spel laden</h2>${a.length?a.map((x,i)=>`<div style="border-bottom:1px solid var(--line);padding:8px 0"><b>${esc(x.nm||'Spel')}</b>${x.S.ph==='over'?' <span class="tag">afgelopen</span>':''}<div class="mut">${when(x.t)} · ${scoreLine(x.S)}</div><div class="row" style="margin-top:6px"><button class="sm dark" data-ld="${i}">Laden</button><button class="sm" data-del="${i}">Verwijderen</button></div></div>`).join(''):'<p class="mut">Geen opgeslagen spellen.</p>'}<div class="bar"><button id="back">Terug</button></div></div></div>`;
+  $('#back').onclick=home;
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(b.dataset.sure){a.splice(+b.dataset.del,1);putSaves(a);loadScreen()}else{b.dataset.sure=1;b.textContent='Zeker? Tik nog eens'}});
+  document.querySelectorAll('[data-ld]').forEach(b=>b.onclick=()=>{const x=a[+b.dataset.ld];$('#app').innerHTML=`<div class="wrap">${resumeCard(x,esc(x.nm||'Spel van '+when(x.t)))}<button id="back">Terug</button></div>`;bindResume(x);$('#back').onclick=loadScreen});
 }
 function pickHost(sv){
   $('#app').innerHTML=`<div class="wrap"><div class="card"><h2>Wie ben jij?</h2><p class="mut">Jij wordt de host. Daarna tik je bovenin op de andere spelers om ze opnieuw te koppelen.</p><div class="col">${sv.S.P.map((p,i)=>`<button class="big" data-me="${i}" style="margin:0;border-left:8px solid ${PCOL[i]}"><b>${esc(p.name)}</b></button>`).join('')}</div><div class="bar"><button id="back">Terug</button></div></div></div>`;
@@ -12836,7 +12850,7 @@ async function pair(slot){
       if(H.started){g.slot=slot;const old=H.guests.find(x=>x!==g&&x.slot===slot);if(old){try{old.pc.close()}catch(e){}H.guests=H.guests.filter(x=>x!==old)}dc.send(JSON.stringify({t:'start',you:slot}));dc.send(JSON.stringify({t:'st',s:S}));render()}
       else lobby()}
     if(m.t==='act'&&H.started&&g.slot!=null)hostApply(g.slot,m.a,dc)};
-  dc.onclose=()=>{g.open=false;if(H){H.started?render():lobby()}};
+  dc.onclose=()=>{g.open=false;if(H){if(H.started){save();if(g.slot!=null&&S)ui.err=S.P[g.slot].name+' is verbroken. Het spel is bewaard: tik bovenin op zijn naam om opnieuw te koppelen.';render()}else lobby()}};
   pc.onconnectionstatechange=()=>{if(['failed','disconnected','closed'].includes(pc.connectionState)){g.open=false;if(H){H.started?render():lobby()}}};
   H.guests.push(g);
   try{
@@ -12870,7 +12884,7 @@ function joinSetup(){nameForm('Jouw naam',1,async ns=>{
         dc.onopen=()=>{dc.send(JSON.stringify({t:'hi',name:nm}));if(showCode.cur)showCode.cur.close();$('#app').innerHTML=`<div class="wrap"><div class="card"><h2>Verbonden!</h2><p>Wachten tot de host het spel start…</p></div></div>`};
         dc.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}
           if(m.t==='start'){me=m.you}
-          if(m.t==='st'){S=m.s;ui.err='';if(ui.tool&&!toolValid())ui.tool=null;if(!$('#game'))game();else render()}
+          if(m.t==='st'){S=m.s;save();ui.err='';if(ui.tool&&!toolValid())ui.tool=null;if(!$('#game'))game();else render()}
           if(m.t==='err'){ui.err=m.m;render()}};
         dc.onclose=()=>{ui.err='Verbinding met de host verbroken. Vraag de host om je opnieuw te koppelen (tik op je naam bij de host).';if(S)render()}};
       await pc.setRemoteDescription(await decodeDesc(code,'o'));
@@ -12946,7 +12960,7 @@ function stepper(id,vals,max){return `<div class="step">${vals.map((v,i)=>`<div>
 function panel(vw){
   const P=S.P,p=P[vw],myTurn=S.cur===vw;let h='';
   const err=ui.err?`<p style="color:#b3261e;font-weight:600;margin:4px 0 8px">${esc(ui.err)}</p>`:'';
-  if(ui.panel==='menu')return `<h2>Menu</h2><div class="col">${mode==='hot'?'<button id="mHome">Naar startscherm (spel blijft bewaard)</button>':''}${mode==='host'?'<p class="mut">Speler weg? Tik bovenaan op zijn naam om opnieuw te koppelen.</p>':''}<button id="mRules">Spelregels</button><button id="mNew">Nieuw spel</button><button class="pri" id="mBack">Terug naar spel</button></div>`;
+  if(ui.panel==='menu')return `<h2>Menu</h2><div class="col"><div class="row" style="flex-wrap:nowrap"><input id="mName" maxlength="30" placeholder="Naam, bijv. Vlucht Rome"><button class="dark" id="mSave" style="flex:none">${ui.saved?'Opgeslagen ✓':'Opslaan'}</button></div><button id="mHome">Naar startscherm (spel blijft bewaard)</button>${mode==='host'?'<p class="mut">Speler weg? Tik bovenaan op zijn naam om opnieuw te koppelen.</p>':''}<button id="mRules">Spelregels</button><button id="mNew">Nieuw spel</button><button class="pri" id="mBack">Terug naar spel</button></div>`;
   if(ui.panel==='rules')return `<h2>Spelregels in het kort</h2><div class="mut" style="font-size:14px"><p>Begin: iedereen plaatst 2 dorpen met elk een weg (heen en terug). Het 2e dorp geeft direct grondstoffen.</p><p>Je beurt: gooi, alle vakken met dat getal leveren grondstoffen aan aangrenzende dorpen (1) en steden (2). Bouw daarna en ruil.</p><p>Weg = hout+klei · Dorp = hout+klei+eierbal+graan · Stad = 2 graan+3 erts · Ontwikkeling = eierbal+graan+erts.</p><p>Dorpen moeten minstens 2 wegstukken van elkaar af staan en (na de start) aan je eigen weg liggen.</p><p>Een 7: wie meer dan 7 kaarten heeft legt de helft af, daarna verplaats je Captain Cancel en steel je een kaart. Het vak met Captain Cancel levert niets op.</p><p>Bank: 4 gelijk voor 1, met een haven 3:1 of 2:1. Langste weg (min. 5) en grootste riddermacht (min. 3) zijn elk 2 punten waard. Wie eerst ${WINVP} punten heeft, wint.</p></div><button class="pri" id="mBack" style="width:100%">Terug</button>`;
   if(S.ph==='over')return `<div style="text-align:center"><div class="win" style="color:${PSTROKE[S.win]}">${esc(P[S.win].name)} wint!</div><p>${P.map((x,i)=>esc(x.name)+': '+vp(S,i)).join(' · ')}</p>${mode!=='guest'?'<button class="pri" id="mNew" style="width:100%">Nieuw spel</button>':''}</div>`;
   h+=err;
@@ -13015,7 +13029,8 @@ function bindPanel(vw){
   const on=(id,f)=>{const el=document.getElementById(id);if(el)el.onclick=f};
   const P=S.P;
   on('mBack',()=>{ui.panel=null;render()});on('mRules',()=>{ui.panel='rules';render()});
-  on('mHome',()=>{ui.panel=null;save();home()});
+  on('mHome',()=>{ui.panel=null;save();if(mode==='host'&&H){H.guests.forEach(g=>{try{g.pc.close()}catch(e){}});H=null}if(mode==='guest'&&net){try{net.pc.close()}catch(e){}net=null}home()});
+  on('mSave',()=>{ui.saved=saveSlot($('#mName').value);render();setTimeout(()=>{ui.saved=false;if(ui.panel==='menu')render()},2500)});
   on('mNew',()=>{if(mode==='host'){if(H&&H.guests.length){S=newGame(P.map(x=>x.name));ui.panel=null;broadcast();save();render()}}else if(mode==='hot'){if(ui.newc){ui.newc=0;try{localStorage.removeItem('eilandrijk')}catch(e){}hotSetup()}else{ui.newc=1;const b=$('#mNew');b.textContent='Zeker weten? Tik nog een keer';b.classList.add('pri')}}else home()});
   on('bMenu',()=>{ui.panel='menu';render()});
   on('bRoll',()=>doAct({t:'roll'}));on('bEnd',()=>{ui.tool=null;doAct({t:'end'})});
