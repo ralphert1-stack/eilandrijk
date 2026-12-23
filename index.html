@@ -12488,7 +12488,7 @@ const PCOL=['#d7312b','#1f5fd1','#f2f2f2','#f08c1a'];
 const PSTROKE=['#7a1210','#0c2f72','#555','#8a4a00'];
 const COST={road:[1,1,0,0,0],settle:[1,1,1,1,0],city:[0,0,0,2,3],dev:[0,0,1,1,1]};
 const DEVN={kn:'Ridder',rb:'Wegenbouw',jp:'Uitvinding',mo:'Monopolie',vp:'Overwinningspunt'};
-const DEVD={kn:'Verplaats de rover en steel een kaart.',rb:'Bouw gratis 2 wegen.',jp:'Pak 2 grondstoffen naar keuze.',mo:'Iedereen geeft jou al zijn kaarten van één soort.',vp:'1 geheim punt.'};
+const DEVD={kn:'Verplaats Captain Cancel en steel een kaart.',rb:'Bouw gratis 2 wegen.',jp:'Pak 2 grondstoffen naar keuze.',mo:'Iedereen geeft jou al zijn kaarten van één soort.',vp:'1 geheim punt.'};
 const WINVP=10;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12522,7 +12522,7 @@ function newGame(names){
   return {n,P:names.map((nm,i)=>({name:nm,res:[0,0,0,0,0],dev:[],fresh:[],kn:0,vpc:0,roads:0,settl:0,cities:0})),
     hex:res.map((r,i)=>({res:r,num:nums[i]})),ports:PORTE.map((e,i)=>({e,t:pt[i]})),
     bld:{},rd:{},rob:res.indexOf(-1),ph:'setup',so,si:0,ss:'s',lastV:-1,cur:0,rolled:false,dice:[0,0],sub:null,disc:{},rbLeft:0,
-    deck,devPlayed:false,trade:null,lr:{p:-1,len:0},la:{p:-1,n:2},win:-1,log:['Het spel begint! '+names[0]+' plaatst als eerste.'],seq:0};
+    deck,devPlayed:false,trade:null,lr:{p:-1,len:0},la:{p:-1,n:2},win:-1,log:['Volgorde geloot: '+names.join(', ')+'. '+names[0]+' begint!'],seq:0};
 }
 const fail=m=>{throw new Error(m)};
 const has=(r,c)=>r.every((x,i)=>x>=c[i]);
@@ -12589,9 +12589,9 @@ function act(S0,p,a){
   case 'discard':{if(S.sub!=='discard'||!(p in S.disc))fail('Je hoeft niets af te leggen.');const g=a.g;if(g.some(x=>x<0)||sum(g)!==S.disc[p]||!has(me.res,g))fail('Leg precies '+S.disc[p]+' kaarten af.');
     pay(me.res,g);delete S.disc[p];lg(S,me.name+' legt '+sum(g)+' kaarten af.');if(!Object.keys(S.disc).length)S.sub='robber';break}
   case 'robber':{mine();if(S.sub!=='robber')fail('Nu niet.');if(a.h===S.rob||a.h<0||a.h>=HEX.length)fail('Kies een ander vak.');
-    S.rob=a.h;lg(S,me.name+' verplaatst de rover.');const T=robberTargets(S);
+    S.rob=a.h;lg(S,me.name+' verplaatst Captain Cancel.');const T=robberTargets(S);
     if(!T.length)S.sub=null;else if(T.length===1){steal(S,T[0]);S.sub=null}else S.sub='steal';break}
-  case 'steal':{mine();if(S.sub!=='steal'||!robberTargets(S).includes(a.v))fail('Kies een speler naast de rover.');steal(S,a.v);S.sub=null;break}
+  case 'steal':{mine();if(S.sub!=='steal'||!robberTargets(S).includes(a.v))fail('Kies een speler naast Captain Cancel.');steal(S,a.v);S.sub=null;break}
   case 'road':{
     if(S.sub==='rb'){mine();if(me.roads>=15)fail('Geen wegen meer.');if(!roadOK(S,a.e,p))fail('Daar kan geen weg.');S.rd[a.e]=p;me.roads++;S.rbLeft--;if(S.rbLeft<=0||me.roads>=15)S.sub=null;lg(S,me.name+' bouwt gratis een weg.');updLR(S);break}
     built();if(me.roads>=15)fail('Je hebt geen wegen meer.');if(!has(me.res,COST.road))fail('Te weinig grondstoffen.');if(!roadOK(S,a.e,p))fail('Daar kan geen weg.');
@@ -12630,7 +12630,7 @@ function act(S0,p,a){
 // ================= app state =================
 let S=null,mode=null,me=0,net=null,ui={tool:null,panel:null,sel:null,err:'',shown:-1};
 // mode: 'hot' | 'host' | 'guest'
-const save=()=>{try{if(mode==='hot'||mode==='host')localStorage.setItem('eilandrijk',JSON.stringify({mode:'hot',S}))}catch(e){}};
+const save=()=>{try{if(mode==='hot'||mode==='host')localStorage.setItem('eilandrijk',JSON.stringify({mode,S,me}))}catch(e){}};
 const load=()=>{try{return JSON.parse(localStorage.getItem('eilandrijk')||'null')}catch(e){return null}};
 let wl=null;const wake=async()=>{try{if(!wl&&navigator.wakeLock)wl=await navigator.wakeLock.request('screen');wl&&wl.addEventListener('release',()=>wl=null)}catch(e){}};
 document.addEventListener('click',wake);
@@ -12691,6 +12691,7 @@ function boardSVG(opt){
     if(o.edgeOK)E.forEach((ed,i)=>{if(!o.edgeOK(i))return;const a=V[ed.a],b=V[ed.b];out.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#ffd447" stroke-width="7" stroke-linecap="round" class="pulse"/><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="transparent" stroke-width="22" pointer-events="stroke" data-e="${i}" style="cursor:pointer"/>`)});
     for(const k in st.bld){const b=st.bld[k],v=V[k];const f=PCOL[b.p],s=PSTROKE[b.p];
       out.push(b.c?`<path d="M${v.x-11} ${v.y+8}v-11l6-6 6 6v-1h10v12z" fill="${f}" stroke="${s}" stroke-width="2" stroke-linejoin="round"/>`:`<path d="M${v.x-7} ${v.y+7}v-8l7-7 7 7v8z" fill="${f}" stroke="${s}" stroke-width="2" stroke-linejoin="round"/>`)}
+    if(o.ghost){const v=V[o.ghost.v],p=o.ghost.p;out.push(`<circle cx="${v.x}" cy="${v.y}" r="17" fill="none" stroke="#ffd447" stroke-width="3" class="pulse"/><path d="M${v.x-7} ${v.y+7}v-8l7-7 7 7v8z" fill="${PCOL[p]}" stroke="${PSTROKE[p]}" stroke-width="2" stroke-linejoin="round" opacity=".75"/>`)}
     if(o.vertOK)V.forEach((v,i)=>{if(!o.vertOK(i))return;out.push(`<circle cx="${v.x}" cy="${v.y}" r="7" fill="#ffd447" stroke="#5a4500" stroke-width="2" class="pulse"/><circle cx="${v.x}" cy="${v.y}" r="16" fill="transparent" data-v="${i}" style="cursor:pointer"/>`)});
   }
   return out.join('');
@@ -12702,13 +12703,14 @@ function home(){
   $('#app').innerHTML=`<div class="wrap" id="home">
     <div class="hero"><h1>Eilandrijk</h1><p>Bouw dorpen, steden en wegen op een eiland. Verzamel grondstoffen, ruil slim en haal als eerste ${WINVP} punten. Werkt zonder internet.</p></div>
     <svg class="homeboard" viewBox="-250 -230 500 460" aria-hidden="true">${boardSVG({})}</svg>
-    ${sv&&sv.S&&sv.S.ph!=='over'?`<button class="big pri" id="bRes"><b style="color:#fff">Verder met opgeslagen spel</b><span style="color:#ffe">${esc(sv.S.P.map(p=>p.name).join(', '))}</span></button>`:''}
+    ${sv&&sv.S&&sv.S.ph!=='over'?`<div class="card"><h2>Opgeslagen spel</h2><p class="mut" style="margin-top:0">${esc(sv.S.P.map(p=>p.name).join(', '))}</p><button class="big pri" id="bResH"><b style="color:#fff">Verder met ieder z'n eigen telefoon</b><span style="color:#ffe">Jij bent host, de anderen melden zich opnieuw aan via QR-code.</span></button><button class="big" id="bRes" style="margin-bottom:0"><b>Verder op één telefoon</b><span>Doorgeven op dit toestel.</span></button></div>`:''}
     <button class="big" id="bHot"><b>Eén telefoon</b><span>Iedereen speelt op dit toestel en geeft het door. Werkt altijd.</span></button>
     <button class="big" id="bHost"><b>Ieder z'n eigen telefoon: spel maken</b><span>Jij bent de host. Collega's koppelen met een QR-code via jouw hotspot.</span></button>
     <button class="big" id="bJoin"><b>Ieder z'n eigen telefoon: meedoen</b><span>Scan de QR-code van de host.</span></button>
     <div class="card"><h2>Zo werkt meerdere telefoons</h2><p class="mut" style="margin:0">1. De host zet zijn <b>hotspot</b> aan (mobiele data mag uit). 2. De anderen verbinden met die wifi. 3. Iedereen opent dit bestand in Chrome. 4. De host tikt per speler op "Speler koppelen" en jullie scannen elkaars QR-code. Test het een keer thuis voordat je vliegt.</p></div>
   </div>`;
-  if($('#bRes'))$('#bRes').onclick=()=>{mode='hot';S=sv.S;ui.shown=-1;game()};
+  if($('#bRes'))$('#bRes').onclick=()=>{mode='hot';S=sv.S;ui={tool:null,panel:null,err:'',shown:-1};game()};
+  if($('#bResH'))$('#bResH').onclick=()=>pickHost(sv);
   $('#bHot').onclick=hotSetup;$('#bHost').onclick=hostSetup;$('#bJoin').onclick=joinSetup;
 }
 function nameForm(title,n,onGo,extra){
@@ -12723,7 +12725,12 @@ function nameForm(title,n,onGo,extra){
     $('#back').onclick=home;$('#go').onclick=()=>{const ns=[...document.querySelectorAll('.nmi')].map((i,k)=>i.value.trim()||('Speler '+(k+1)));onGo(ns)};
   };draw();
 }
-function hotSetup(){nameForm('Wie spelen er mee?',4,ns=>{mode='hot';me=0;S=newGame(ns);ui={tool:null,panel:null,err:'',shown:-1};save();game()},true)}
+function pickHost(sv){
+  $('#app').innerHTML=`<div class="wrap"><div class="card"><h2>Wie ben jij?</h2><p class="mut">Jij wordt de host. Daarna tik je bovenin op de andere spelers om ze opnieuw te koppelen.</p><div class="col">${sv.S.P.map((p,i)=>`<button class="big" data-me="${i}" style="margin:0;border-left:8px solid ${PCOL[i]}"><b>${esc(p.name)}</b></button>`).join('')}</div><div class="bar"><button id="back">Terug</button></div></div></div>`;
+  $('#back').onclick=home;
+  document.querySelectorAll('[data-me]').forEach(b=>b.onclick=async()=>{mode='host';S=sv.S;me=+b.dataset.me;H={name:S.P[me].name,guests:[],started:true};ui={tool:null,panel:null,err:'Tik bovenin op een speler met "verbroken" om hem opnieuw te koppelen.',shown:-1};await warmCam();save();game()});
+}
+function hotSetup(){nameForm('Wie spelen er mee?',4,ns=>{mode='hot';me=0;S=newGame(shuffle(ns));ui={tool:null,panel:null,err:'',shown:-1};save();game()},true)}
 
 // ================= networking (WebRTC + QR, geen internet nodig) =================
 const B64=u=>{let s='';u.forEach(b=>s+=String.fromCharCode(b));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
@@ -12813,8 +12820,9 @@ function lobby(){
   $('#add').onclick=()=>pair(null);
   $('#back').onclick=()=>{H.guests.forEach(g=>{try{g.pc.close()}catch(e){}});H=null;home()};
   $('#start').onclick=()=>{
-    const gs=H.guests.filter(g=>g.name&&g.open);gs.forEach((g,i)=>g.slot=i+1);H.guests=gs;
-    S=newGame([H.name].concat(gs.map(g=>g.name)));H.started=true;ui={tool:null,panel:null,err:'',shown:-1};
+    const gs=H.guests.filter(g=>g.name&&g.open);H.guests=gs;
+    const parts=shuffle([{name:H.name,g:null}].concat(gs.map(g=>({name:g.name,g}))));parts.forEach((x,i)=>{if(x.g)x.g.slot=i;else me=i});
+    S=newGame(parts.map(x=>x.name));H.started=true;ui={tool:null,panel:null,err:'',shown:-1};
     gs.forEach(g=>{g.dc.send(JSON.stringify({t:'start',you:g.slot}))});broadcast();save();game()};
 }
 async function pair(slot){
@@ -12882,7 +12890,7 @@ function game(){
   $('#app').innerHTML=`<div id="game"><div id="top"></div><div id="boardwrap"><svg id="board" viewBox="-250 -228 500 456" preserveAspectRatio="xMidYMid meet"></svg><div id="msg"></div></div><div id="panel"></div></div>`;
   $('#board').addEventListener('click',ev=>{
     const t=ev.target;const d=t.dataset||{};
-    if(d.v!=null){const v=+d.v;if(S.ph==='setup')doAct({t:'ssettle',v});else if(ui.tool==='settle')doAct({t:'settle',v});else if(ui.tool==='city')doAct({t:'city',v})}
+    if(d.v!=null){const v=+d.v;if(S.ph==='setup'){ui.pend=v;render()}else if(ui.tool==='settle')doAct({t:'settle',v});else if(ui.tool==='city')doAct({t:'city',v})}
     else if(d.e!=null){const e=+d.e;doAct({t:S.ph==='setup'?'sroad':'road',e})}
     else if(d.h!=null)doAct({t:'robber',h:+d.h});
   });
@@ -12895,12 +12903,13 @@ function render(){
   if(mode==='hot'&&ui.shown!==vw&&S.ph!=='over'){curtain(vw);return}
   // top
   $('#top').innerHTML=P.map((p,i)=>{const pub=i!==vw;const dc=p.dev.length+p.fresh.length;
-    const off=mode==='host'&&i>0&&!(H.guests.find(g=>g.slot===i&&g.open));
+    const off=mode==='host'&&i!==me&&!(H.guests.find(g=>g.slot===i&&g.open));
     return `<div class="pc ${i===S.cur?'on':''}" style="--pcol:${PCOL[i]}" ${off?`data-re="${i}"`:''}><div class="nm"><span class="dot"></span>${esc(p.name)}</div><span class="vp">${vp(S,i,pub)}</span>${pub?'':` <span class="mut">pnt</span>`} · ${cards(p)} krt${dc?` · ${dc} ontw.`:''}${p.kn?` · ⚔${p.kn}`:''}${S.lr.p===i?' <span class="tag">weg</span>':''}${S.la.p===i?' <span class="tag">leger</span>':''}${off?'<br><span class="off">verbroken – tik</span>':''}</div>`}).join('');
   document.querySelectorAll('[data-re]').forEach(el=>el.onclick=()=>pair(+el.dataset.re));
   // board highlights
   const o={S};
-  if(S.ph==='setup'&&myTurn){if(S.ss==='s')o.vertOK=v=>spotOK(S,v,vw,true);else o.edgeOK=e=>roadOK(S,e,vw)}
+  if(S.ph!=='setup'||!myTurn||S.ss!=='s')ui.pend=null;
+  if(S.ph==='setup'&&myTurn){if(S.ss==='s'){if(ui.pend!=null)o.ghost={v:ui.pend,p:vw};else o.vertOK=v=>spotOK(S,v,vw,true)}else o.edgeOK=e=>roadOK(S,e,vw)}
   if(S.ph==='main'&&myTurn){
     if(S.sub==='robber')o.hexClick=h=>h!==S.rob;
     else if(S.sub==='rb')o.edgeOK=e=>roadOK(S,e,vw);
@@ -12913,9 +12922,9 @@ function render(){
   $('#board').innerHTML=boardSVG(o);
   // message
   let m='';
-  if(S.ph==='setup')m=myTurn?(S.ss==='s'?'Tik op een gele plek voor je dorp':'Tik op een gele lijn voor je weg'):P[S.cur].name+' plaatst…';
+  if(S.ph==='setup')m=myTurn?(S.ss==='s'?(ui.pend!=null?'Klopt deze plek?':'Tik op een gele plek voor je dorp'):'Tik op een gele lijn voor je weg'):P[S.cur].name+' plaatst…';
   else if(S.ph==='over')m=P[S.win].name+' wint!';
-  else if(S.sub==='robber')m=myTurn?'Tik op een vak voor de rover':P[S.cur].name+' verplaatst de rover…';
+  else if(S.sub==='robber')m=myTurn?'Tik op een vak voor Captain Cancel':P[S.cur].name+' verplaatst Captain Cancel…';
   else if(S.sub==='discard')m='Wie meer dan 7 kaarten heeft, legt de helft af…';
   else if(S.sub==='rb')m=myTurn?'Plaats nog '+S.rbLeft+' gratis weg(en)':'';
   else if(ui.tool&&myTurn)m={road:'Tik op een gele lijn',settle:'Tik op een gele plek',city:'Tik op een eigen dorp'}[ui.tool];
@@ -12938,7 +12947,7 @@ function panel(vw){
   const P=S.P,p=P[vw],myTurn=S.cur===vw;let h='';
   const err=ui.err?`<p style="color:#b3261e;font-weight:600;margin:4px 0 8px">${esc(ui.err)}</p>`:'';
   if(ui.panel==='menu')return `<h2>Menu</h2><div class="col">${mode==='hot'?'<button id="mHome">Naar startscherm (spel blijft bewaard)</button>':''}${mode==='host'?'<p class="mut">Speler weg? Tik bovenaan op zijn naam om opnieuw te koppelen.</p>':''}<button id="mRules">Spelregels</button><button id="mNew">Nieuw spel</button><button class="pri" id="mBack">Terug naar spel</button></div>`;
-  if(ui.panel==='rules')return `<h2>Spelregels in het kort</h2><div class="mut" style="font-size:14px"><p>Begin: iedereen plaatst 2 dorpen met elk een weg (heen en terug). Het 2e dorp geeft direct grondstoffen.</p><p>Je beurt: gooi, alle vakken met dat getal leveren grondstoffen aan aangrenzende dorpen (1) en steden (2). Bouw daarna en ruil.</p><p>Weg = hout+klei · Dorp = hout+klei+eierbal+graan · Stad = 2 graan+3 erts · Ontwikkeling = eierbal+graan+erts.</p><p>Dorpen moeten minstens 2 wegstukken van elkaar af staan en (na de start) aan je eigen weg liggen.</p><p>Een 7: wie meer dan 7 kaarten heeft legt de helft af, daarna verplaats je de rover en steel je een kaart. Het vak met de rover levert niets op.</p><p>Bank: 4 gelijk voor 1, met een haven 3:1 of 2:1. Langste weg (min. 5) en grootste riddermacht (min. 3) zijn elk 2 punten waard. Wie eerst ${WINVP} punten heeft, wint.</p></div><button class="pri" id="mBack" style="width:100%">Terug</button>`;
+  if(ui.panel==='rules')return `<h2>Spelregels in het kort</h2><div class="mut" style="font-size:14px"><p>Begin: iedereen plaatst 2 dorpen met elk een weg (heen en terug). Het 2e dorp geeft direct grondstoffen.</p><p>Je beurt: gooi, alle vakken met dat getal leveren grondstoffen aan aangrenzende dorpen (1) en steden (2). Bouw daarna en ruil.</p><p>Weg = hout+klei · Dorp = hout+klei+eierbal+graan · Stad = 2 graan+3 erts · Ontwikkeling = eierbal+graan+erts.</p><p>Dorpen moeten minstens 2 wegstukken van elkaar af staan en (na de start) aan je eigen weg liggen.</p><p>Een 7: wie meer dan 7 kaarten heeft legt de helft af, daarna verplaats je Captain Cancel en steel je een kaart. Het vak met Captain Cancel levert niets op.</p><p>Bank: 4 gelijk voor 1, met een haven 3:1 of 2:1. Langste weg (min. 5) en grootste riddermacht (min. 3) zijn elk 2 punten waard. Wie eerst ${WINVP} punten heeft, wint.</p></div><button class="pri" id="mBack" style="width:100%">Terug</button>`;
   if(S.ph==='over')return `<div style="text-align:center"><div class="win" style="color:${PSTROKE[S.win]}">${esc(P[S.win].name)} wint!</div><p>${P.map((x,i)=>esc(x.name)+': '+vp(S,i)).join(' · ')}</p>${mode!=='guest'?'<button class="pri" id="mNew" style="width:100%">Nieuw spel</button>':''}</div>`;
   h+=err;
   // discard
@@ -12948,6 +12957,7 @@ function panel(vw){
   if(S.trade&&S.trade.to===vw){const T=S.trade;const fmt=a=>a.map((c,i)=>c?c+' '+RN[i].toLowerCase():'').filter(Boolean).join(', ');
     return h+`<h2>Ruilvoorstel van ${esc(P[T.from].name)}</h2><p>Jij krijgt: <b>${fmt(T.give)}</b><br>Jij geeft: <b>${fmt(T.get)}</b></p>${resRow(p)}<div class="bar"><button id="tNo">Weigeren</button><button class="pri" id="tYes" ${has(p.res,T.get)?'':'disabled'}>Accepteren</button></div>`}
   h+=resRow(p);
+  if(S.ph==='setup'&&myTurn&&ui.pend!=null)return h+`<div style="text-align:center"><p style="font-size:18px;font-weight:700;margin:4px 0 10px">Weet je zeker dat je met je bolle vingers op de goede plek hebt geklikt?</p><div class="bar"><button id="pNo">Nee</button><button class="pri" id="pYes">Ja</button></div></div>`;
   if(S.ph==='setup'){return h+`<p class="mut" style="margin:0">${myTurn?'Kies een plek op het bord. Kijk naar de getallen: 6 en 8 vallen het vaakst.':'Wachten op '+esc(P[S.cur].name)+'…'}</p>${logH()}`}
   if(ui.panel==='dev')return h+devP(vw);
   if(!myTurn){
@@ -12960,7 +12970,7 @@ function panel(vw){
   if(ui.panel==='dev')return h+devP(vw);
   if(S.trade)return h+`<p>Wachten op antwoord van ${esc(P[S.trade.to].name)}…</p><button id="tCancel">Voorstel intrekken</button>`;
   if(S.sub==='steal')return h+`<h2>Van wie steel je?</h2><div class="row">${robberTargets(S).map(t=>`<button data-steal="${t}" style="border:3px solid ${PCOL[t]}">${esc(P[t].name)} (${cards(P[t])})</button>`).join('')}</div>`;
-  if(S.sub==='robber')return h+`<p><b>Verplaats de rover:</b> tik op een vak. Je steelt een kaart van iemand die daar woont.</p>`;
+  if(S.sub==='robber')return h+`<p><b>Verplaats Captain Cancel:</b> tik op een vak. Je steelt een kaart van iemand die daar woont.</p>`;
   if(S.sub==='rb')return h+`<p>Plaats nog <b>${S.rbLeft}</b> gratis weg(en).</p><button id="rbEnd">Klaar</button>`;
   if(S.sub==='discard')return h+`<p>Wachten tot iedereen heeft afgelegd…</p>`;
   if(!S.rolled)return h+`<div class="bar"><button class="pri" id="bRoll" style="font-size:18px">🎲 Gooi dobbelstenen</button><button id="bDev" style="flex:0 0 auto">Kaarten</button><button id="bMenu" style="flex:0 0 auto">☰</button></div>${logH()}`;
@@ -13013,6 +13023,7 @@ function bindPanel(vw){
   ['tRoad','tSettle','tCity'].forEach(id=>on(id,()=>{const t=id.slice(1).toLowerCase();ui.tool=ui.tool===t?null:t;ui.err='';render()}));
   on('bBank',()=>{ui.panel='bank';ui.sel=null;ui.tool=null;render()});on('bTrade',()=>{ui.panel='trade';ui.sel=null;ui.tool=null;render()});on('bDev',()=>{ui.panel='dev';ui.sel=null;ui.tool=null;render()});
   on('pBack',()=>{ui.panel=null;ui.sel=null;render()});
+  on('pYes',()=>{const v=ui.pend;ui.pend=null;doAct({t:'ssettle',v})});on('pNo',()=>{ui.pend=null;render()});
   on('rbEnd',()=>doAct({t:'endrb'}));on('tCancel',()=>doAct({t:'cancel'}));
   on('tYes',()=>{ui.shown=-1;doAct({t:'answer',ok:true})});on('tNo',()=>{ui.shown=-1;doAct({t:'answer',ok:false})});
   on('dOK',()=>{const g=ui.sel.v;ui.sel=null;ui.shown=-1;doAct({t:'discard',g})});
