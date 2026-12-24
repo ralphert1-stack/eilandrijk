@@ -12484,44 +12484,97 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 const RN=['Hout','Klei','Eierbal','Graan','Erts'];
 const RC=['#2f6b34','#b5552f','#cf5a7a','#e0b43a','#7b8590'];
 const DESERT='#e6cf8f';
-const PCOL=['#d7312b','#1f5fd1','#f2f2f2','#f08c1a'];
-const PSTROKE=['#7a1210','#0c2f72','#555','#8a4a00'];
-const COST={road:[1,1,0,0,0],settle:[1,1,1,1,0],city:[0,0,0,2,3],dev:[0,0,1,1,1]};
+const PCOL=['#d7312b','#1f5fd1','#f2f2f2','#f08c1a','#8e44d6','#22c4cc'];
+const PSTROKE=['#7a1210','#0c2f72','#555','#8a4a00','#3e1470','#0a5e61'];
+const COST={road:[1,1,0,0,0],ship:[1,0,1,0,0],settle:[1,1,1,1,0],city:[0,0,0,2,3],dev:[0,0,1,1,1]};
 const DEVN={kn:'Ridder',rb:'Wegenbouw',jp:'Uitvinding',mo:'Monopolie',vp:'Overwinningspunt'};
-const DEVD={kn:'Verplaats Captain Cancel en steel een kaart.',rb:'Bouw gratis 2 wegen.',jp:'Pak 2 grondstoffen naar keuze.',mo:'Iedereen geeft jou al zijn kaarten van één soort.',vp:'1 geheim punt.'};
+const DEVD={kn:'Verplaats Captain Cancel en steel een kaart.',rb:'Bouw gratis 2 wegen (of schepen).',jp:'Pak 2 grondstoffen naar keuze.',mo:'Iedereen geeft jou al zijn kaarten van één soort.',vp:'1 geheim punt.'};
 const WINVP=10;
+const goal=S=>S.goal||WINVP;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const sum=a=>a.reduce((x,y)=>x+y,0);
 
-// ================= geometry (fixed, same on every phone) =================
+// ================= geometry (deterministic from layout, same on every phone) =================
 const SZ=50,SQ=Math.sqrt(3);
-const HEX=[];for(let q=-2;q<=2;q++)for(let r=Math.max(-2,-q-2);r<=Math.min(2,-q+2);r++)HEX.push({q,r,x:SZ*SQ*(q+r/2),y:SZ*1.5*r});
-const V=[],E=[],vmap={},emap={};
-const HV=HEX.map(h=>{const ids=[];for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30);const x=h.x+SZ*Math.cos(a),y=h.y+SZ*Math.sin(a);const k=Math.round(x)+','+Math.round(y);if(!(k in vmap)){vmap[k]=V.length;V.push({x,y,h:[],e:[],n:[]})}ids.push(vmap[k])}return ids});
-HV.forEach((ids,hi)=>{ids.forEach(v=>V[v].h.push(hi));for(let i=0;i<6;i++){const a=ids[i],b=ids[(i+1)%6];const k=Math.min(a,b)+'-'+Math.max(a,b);if(!(k in emap)){emap[k]=E.length;E.push({a,b,h:[]});V[a].e.push(emap[k]);V[b].e.push(emap[k]);V[a].n.push(b);V[b].n.push(a)}E[emap[k]].h.push(hi)}});
-const HADJ=HEX.map((h,i)=>HEX.map((g,j)=>j).filter(j=>j!==i&&HV[i].some(v=>HV[j].includes(v))));
-const COAST=E.map((e,i)=>i).filter(i=>E[i].h.length===1).sort((a,b)=>{const m=i=>Math.atan2((V[E[i].a].y+V[E[i].b].y)/2,(V[E[i].a].x+V[E[i].b].x)/2);return m(a)-m(b)});
-const PORTE=[0,1,2,3,4,5,6,7,8].map(i=>COAST[Math.round(i*COAST.length/9)]);
+const LAYOUTS={n:[3,4,5,4,3],b:[3,4,5,6,5,4,3],sn:[4,5,6,7,6,5,4],sb:[4,5,6,7,8,7,6,5,4]};
+let HEX,V,E,HV,HADJ,GKEY=null,BOX;
+function setGeo(key){
+  key=key||'old';if(key===GKEY)return;GKEY=key;
+  HEX=[];
+  if(key==='old'){for(let q=-2;q<=2;q++)for(let r=Math.max(-2,-q-2);r<=Math.min(2,-q+2);r++)HEX.push({x:SZ*SQ*(q+r/2),y:SZ*1.5*r})}
+  else{const rows=LAYOUTS[key];const h=rows.length;rows.forEach((c,ri)=>{for(let i=0;i<c;i++)HEX.push({x:SZ*SQ*(i-(c-1)/2),y:SZ*1.5*(ri-(h-1)/2)})})}
+  V=[];E=[];const vmap={},emap={};
+  HV=HEX.map(h=>{const ids=[];for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30);const x=h.x+SZ*Math.cos(a),y=h.y+SZ*Math.sin(a);const k=Math.round(x)+','+Math.round(y);if(!(k in vmap)){vmap[k]=V.length;V.push({x,y,h:[],e:[],n:[]})}ids.push(vmap[k])}return ids});
+  HV.forEach((ids,hi)=>{ids.forEach(v=>V[v].h.push(hi));for(let i=0;i<6;i++){const a=ids[i],b=ids[(i+1)%6];const k=Math.min(a,b)+'-'+Math.max(a,b);if(!(k in emap)){emap[k]=E.length;E.push({a,b,h:[]});V[a].e.push(emap[k]);V[b].e.push(emap[k]);V[a].n.push(b);V[b].n.push(a)}E[emap[k]].h.push(hi)}});
+  HADJ=HEX.map((h,i)=>HEX.map((g,j)=>j).filter(j=>j!==i&&HV[i].some(v=>HV[j].includes(v))));
+  const xs=V.map(v=>v.x),ys=V.map(v=>v.y);const m=48;
+  BOX=[Math.min(...xs)-m,Math.min(...ys)-m,Math.max(...xs)-Math.min(...xs)+2*m,Math.max(...ys)-Math.min(...ys)+2*m];
+}
+setGeo('old');
+const geoOf=S=>setGeo(S&&S.lay);
+// land / sea helpers
+const isLand=(S,h)=>S.hex[h].res>-2;
+const edgeLand=(S,e)=>E[e].h.some(h=>isLand(S,h));
+const edgeSea=(S,e)=>S.sea&&(E[e].h.length===1||E[e].h.some(h=>!isLand(S,h)));
+const vertLand=(S,v)=>V[v].h.some(h=>isLand(S,h));
+const vertIsl=(S,v)=>[...new Set(V[v].h.filter(h=>isLand(S,h)).map(h=>S.hex[h].isl))];
 
 // ================= game logic =================
-function newGame(names){
-  let res,nums;
-  const baseRes=[0,0,0,0,1,1,1,2,2,2,2,3,3,3,3,4,4,4,-1];
-  for(;;){
-    res=shuffle(baseRes.slice());
-    const pool=shuffle([2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12]);
-    nums=res.map(r=>r<0?0:pool.pop());
-    const hot=nums.map(n=>n===6||n===8);
-    if(!hot.some((h,i)=>h&&HADJ[i].some(j=>hot[j])))break;
+function resPool(n,deserts){const base=[0,0,0,0,1,1,1,2,2,2,2,3,3,3,3,4,4,4];const out=[];for(let i=0;out.length<n-deserts;i++)out.push(base[i%base.length]);for(let i=0;i<deserts;i++)out.push(-1);return out}
+function numPool(n){const base=[2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12];const extra=[2,3,4,5,6,8,9,10,11,12];const out=[];let i=0;while(out.length<n){out.push(i<18?base[i]:extra[(i-18)%extra.length]);i++}return out}
+function grow(cands,size,seed,taken,gap){// grow a blob of hexes from seed
+  const blob=[seed];const inBlob=new Set(blob);
+  while(blob.length<size){const fr=[];blob.forEach(h=>HADJ[h].forEach(j=>{if(!inBlob.has(j)&&cands.has(j)&&!taken.has(j)&&!(gap&&HADJ[j].some(k=>taken.has(k))))fr.push(j)}));if(!fr.length)break;const j=fr[Math.floor(Math.random()*fr.length)];blob.push(j);inBlob.add(j)}
+  return blob;
+}
+function makeMap(cfg){
+  const big=!!cfg.big,sea=!!cfg.sea;
+  const lay=sea?(big?'sb':'sn'):(big?'b':'n');setGeo(lay);
+  const N=HEX.length;let hex;
+  for(let attempt=0;attempt<400;attempt++){
+    hex=HEX.map(()=>({res:-2,num:0,isl:-1}));
+    if(!sea){hex.forEach(h=>{h.res=0;h.isl=0})}
+    else{
+      const all=new Set(HEX.map((h,i)=>i));const taken=new Set();
+      // main island: start near the middle-left
+      const mainSize=big?18:13,isl=big?[4,4,3,3,3]:[3,3,3,2];
+      const byX=HEX.map((h,i)=>i).sort((a,b)=>HEX[a].x-HEX[b].x);const seed=byX[Math.floor(N*0.3)+Math.floor(Math.random()*3)];
+      grow(all,mainSize,seed,taken,false).forEach(h=>{taken.add(h);hex[h].isl=0;hex[h].res=0});
+      let ok=true;
+      isl.forEach((sz,k)=>{const free=[...all].filter(h=>!taken.has(h)&&!HADJ[h].some(j=>taken.has(j)));if(!free.length){ok=false;return}
+        const s=free[Math.floor(Math.random()*free.length)];const b=grow(all,sz,s,taken,true);b.forEach(h=>{taken.add(h);hex[h].isl=k+1;hex[h].res=0})});
+      if(!ok)continue;
+    }
+    const land=hex.map((h,i)=>i).filter(i=>hex[i].res>-2);
+    const res=shuffle(resPool(land.length,sea?(big?2:1):(big?2:1)));
+    land.forEach((h,k)=>hex[h].res=res[k]);
+    if(sea){// no desert on small islands
+      const des=land.filter(h=>hex[h].res<0&&hex[h].isl!==0);if(des.length)continue;}
+    const prod=land.filter(h=>hex[h].res>=0);const nums=shuffle(numPool(prod.length));prod.forEach((h,k)=>hex[h].num=nums[k]);
+    const hot=h=>hex[h].num===6||hex[h].num===8;
+    if(!prod.some(h=>hot(h)&&HADJ[h].some(j=>hot(j))))break;
   }
-  const pt=shuffle([-1,-1,-1,-1,0,1,2,3,4]);
+  // ports on coast edges of the main island, evenly spaced around it
+  const coast=E.map((e,i)=>i).filter(i=>{const hs=E[i].h;const landH=hs.filter(h=>hex[h].res>-2&&hex[h].isl===0);return landH.length===1&&(hs.length===1||hs.some(h=>hex[h].res===-2))});
+  const mh=hex.map((h,i)=>i).filter(i=>hex[i].isl===0);const cx=sum(mh.map(i=>HEX[i].x))/mh.length,cy=sum(mh.map(i=>HEX[i].y))/mh.length;
+  coast.sort((a,b)=>{const m=i=>Math.atan2((V[E[i].a].y+V[E[i].b].y)/2-cy,(V[E[i].a].x+V[E[i].b].x)/2-cx);return m(a)-m(b)});
+  const np=sea?(big?7:5):(big?11:9);
+  const types=[];for(let i=0;i<np;i++)types.push(i<5?i:-1);while(types.filter(t=>t<0).length<Math.ceil(np*4/9)&&types.length<np)types.push(-1);
+  const pt=shuffle(types.slice(0,np));
+  const off=Math.floor(Math.random()*coast.length);
+  const ports=pt.map((t,i)=>({e:coast[(off+Math.round(i*coast.length/np))%coast.length],t}));
+  return {lay,hex,ports};
+}
+function newGame(names,cfg){
+  cfg=cfg||{};const m=makeMap(cfg);
   const n=names.length,so=[];for(let i=0;i<n;i++)so.push(i);for(let i=n-1;i>=0;i--)so.push(i);
-  const deck=shuffle([].concat(Array(14).fill('kn'),Array(5).fill('vp'),Array(2).fill('rb'),Array(2).fill('jp'),Array(2).fill('mo')));
-  return {n,P:names.map((nm,i)=>({name:nm,res:[0,0,0,0,0],dev:[],fresh:[],kn:0,vpc:0,roads:0,settl:0,cities:0})),
-    hex:res.map((r,i)=>({res:r,num:nums[i]})),ports:PORTE.map((e,i)=>({e,t:pt[i]})),
-    bld:{},rd:{},rob:res.indexOf(-1),ph:'setup',so,si:0,ss:'s',lastV:-1,cur:0,rolled:false,dice:[0,0],sub:null,disc:{},rbLeft:0,
+  const x=n>4?1:0;
+  const deck=shuffle([].concat(Array(14+6*x).fill('kn'),Array(5).fill('vp'),Array(2+x).fill('rb'),Array(2+x).fill('jp'),Array(2+x).fill('mo')));
+  const des=m.hex.findIndex(h=>h.res===-1);
+  return {n,lay:m.lay,sea:!!cfg.sea,goal:cfg.win||WINVP,P:names.map((nm,i)=>({name:nm,res:[0,0,0,0,0],dev:[],fresh:[],kn:0,vpc:0,roads:0,ships:0,settl:0,cities:0,isl:[]})),
+    hex:m.hex,ports:m.ports,bld:{},rd:{},sh:{},rob:des>=0?des:m.hex.findIndex(h=>h.res>-2),ph:'setup',so,si:0,ss:'s',lastV:-1,cur:0,rolled:false,dice:[0,0],sub:null,disc:{},rbLeft:0,
     deck,devPlayed:false,trade:null,lr:{p:-1,len:0},la:{p:-1,n:2},win:-1,log:['Volgorde geloot: '+names.join(', ')+'. '+names[0]+' begint!'],seq:0};
 }
 const fail=m=>{throw new Error(m)};
@@ -12529,18 +12582,28 @@ const has=(r,c)=>r.every((x,i)=>x>=c[i]);
 const pay=(r,c)=>c.forEach((x,i)=>r[i]-=x);
 const gain=(r,c)=>c.forEach((x,i)=>r[i]+=x);
 const cards=p=>sum(p.res);
+const SH=S=>S.sh||(S.sh={});
+const taken=(S,e)=>(e in S.rd)||(e in SH(S));
 function lg(S,m){S.log.push(m);if(S.log.length>40)S.log.splice(0,S.log.length-40)}
 function spotOK(S,v,p,setup){
   if(S.bld[v])return false;
+  if(S.sea&&!vertLand(S,v))return false;
   if(V[v].n.some(u=>S.bld[u]))return false;
-  if(setup)return true;
-  return V[v].e.some(e=>S.rd[e]===p);
+  if(setup)return !S.sea||vertIsl(S,v).includes(0);
+  return V[v].e.some(e=>S.rd[e]===p||SH(S)[e]===p);
 }
 function roadOK(S,e,p){
-  if(e in S.rd)return false;
+  if(taken(S,e))return false;
+  if(S.sea&&!edgeLand(S,e))return false;
   const ed=E[e];
   if(S.ph==='setup')return ed.a===S.lastV||ed.b===S.lastV;
   return [ed.a,ed.b].some(u=>{const b=S.bld[u];if(b&&b.p===p)return true;if(b&&b.p!==p)return false;return V[u].e.some(x=>x!==e&&S.rd[x]===p)});
+}
+function shipOK(S,e,p){
+  if(!S.sea||taken(S,e)||!edgeSea(S,e))return false;
+  const ed=E[e];
+  if(S.ph==='setup')return ed.a===S.lastV||ed.b===S.lastV;
+  return [ed.a,ed.b].some(u=>{const b=S.bld[u];if(b&&b.p===p)return true;if(b&&b.p!==p)return false;return V[u].e.some(x=>x!==e&&SH(S)[x]===p)});
 }
 function rate(S,p,r){
   let best=4;
@@ -12548,10 +12611,12 @@ function rate(S,p,r){
   return best;
 }
 function longest(S,p){
-  let best=0;
-  const go=(v,used,len)=>{if(len>best)best=len;const b=S.bld[v];if(len>0&&b&&b.p!==p)return;for(const e of V[v].e){if(S.rd[e]!==p||used.has(e))continue;used.add(e);const ed=E[e];go(ed.a===v?ed.b:ed.a,used,len+1);used.delete(e)}};
-  const vs=new Set();for(const k in S.rd)if(S.rd[k]===p){vs.add(E[k].a);vs.add(E[k].b)}
-  vs.forEach(v=>go(v,new Set(),0));return best;
+  let best=0;const sh=SH(S);
+  const typ=e=>S.rd[e]===p?'r':sh[e]===p?'s':null;
+  const go=(v,used,len,last)=>{if(len>best)best=len;const b=S.bld[v];if(len>0&&b&&b.p!==p)return;const own=b&&b.p===p;
+    for(const e of V[v].e){const t=typ(e);if(!t||used.has(e))continue;if(last&&t!==last&&!own)continue;used.add(e);const ed=E[e];go(ed.a===v?ed.b:ed.a,used,len+1,t);used.delete(e)}};
+  const vs=new Set();[S.rd,sh].forEach(o=>{for(const k in o)if(o[k]===p){vs.add(E[k].a);vs.add(E[k].b)}});
+  vs.forEach(v=>go(v,new Set(),0,null));return best;
 }
 function updLR(S){
   const L=S.P.map((x,i)=>longest(S,i));const m=Math.max(...L);const h=S.lr.p;
@@ -12561,43 +12626,53 @@ function updLR(S){
   if(np!==h&&np>=0)lg(S,S.P[np].name+' heeft nu de langste handelsroute ('+m+').');
   S.lr={p:np,len:np>=0?m:0};
 }
-function vp(S,i,pub){const p=S.P[i];return p.settl+2*p.cities+(pub?0:p.vpc)+(S.lr.p===i?2:0)+(S.la.p===i?2:0)}
+function vp(S,i,pub){const p=S.P[i];return p.settl+2*p.cities+(pub?0:p.vpc)+(S.lr.p===i?2:0)+(S.la.p===i?2:0)+2*((p.isl||[]).length)}
 function robberTargets(S){const s=new Set();HV[S.rob].forEach(v=>{const b=S.bld[v];if(b&&b.p!==S.cur&&cards(S.P[b.p])>0)s.add(b.p)});return [...s]}
 function steal(S,t){const P=S.P;const pool=[];P[t].res.forEach((c,r)=>{for(let i=0;i<c;i++)pool.push(r)});if(!pool.length)return;const r=pool[Math.floor(Math.random()*pool.length)];P[t].res[r]--;P[S.cur].res[r]++;lg(S,P[S.cur].name+' steelt een kaart van '+P[t].name+'.')}
+function placeRoute(S,p,e,ship,free){const me=S.P[p];
+  if(ship){if((me.ships||0)>=15)fail('Je hebt geen schepen meer.');if(!shipOK(S,e,p))fail('Daar kan geen schip.');SH(S)[e]=p;me.ships=(me.ships||0)+1}
+  else{if(me.roads>=15)fail('Je hebt geen wegen meer.');if(!roadOK(S,e,p))fail('Daar kan geen weg.');S.rd[e]=p;me.roads++}
+  lg(S,me.name+' bouwt '+(free?'gratis ':'')+(ship?'een schip.':'een weg.'));updLR(S);
+}
 function act(S0,p,a){
+  geoOf(S0);
   const S=JSON.parse(JSON.stringify(S0));const P=S.P,me=P[p];
   if(S.ph==='over')fail('Het spel is voorbij.');
   const mine=()=>{if(p!==S.cur)fail('Je bent niet aan de beurt.')};
   const free=()=>{mine();if(S.sub)fail('Maak eerst de huidige actie af.')};
   const built=()=>{free();if(!S.rolled)fail('Gooi eerst de dobbelstenen.')};
   switch(a.t){
-  case 'ssettle':{mine();if(S.ph!=='setup'||S.ss!=='s')fail('Nu niet.');if(!spotOK(S,a.v,p,true))fail('Daar mag je niet bouwen.');
+  case 'ssettle':{mine();if(S.ph!=='setup'||S.ss!=='s')fail('Nu niet.');if(!spotOK(S,a.v,p,true))fail(S.sea?'Start op het grote eiland.':'Daar mag je niet bouwen.');
     S.bld[a.v]={p,c:0};me.settl++;S.lastV=a.v;S.ss='r';
     if(S.si>=S.n){V[a.v].h.forEach(h=>{const r=S.hex[h].res;if(r>=0)me.res[r]++})}
     lg(S,me.name+' bouwt een dorp.');break}
-  case 'sroad':{mine();if(S.ph!=='setup'||S.ss!=='r')fail('Nu niet.');if(!roadOK(S,a.e,p))fail('De weg moet aan je nieuwe dorp liggen.');
-    S.rd[a.e]=p;me.roads++;S.si++;
+  case 'sroad':{mine();if(S.ph!=='setup'||S.ss!=='r')fail('Nu niet.');
+    if(a.ship){if(!shipOK(S,a.e,p))fail('Het schip moet aan je nieuwe dorp liggen.');SH(S)[a.e]=p;me.ships=(me.ships||0)+1}
+    else{if(!roadOK(S,a.e,p))fail('De weg moet aan je nieuwe dorp liggen.');S.rd[a.e]=p;me.roads++}
+    S.si++;
     if(S.si>=S.so.length){S.ph='main';S.cur=0;S.rolled=false;lg(S,'Iedereen staat klaar. '+P[0].name+' begint!')}else{S.cur=S.so[S.si];S.ss='s'}
     break}
   case 'roll':{free();if(S.ph!=='main'||S.rolled)fail('Je hebt al gegooid.');
     const d=[1+Math.floor(Math.random()*6),1+Math.floor(Math.random()*6)];S.dice=d;S.rolled=true;const t=d[0]+d[1];
     lg(S,me.name+' gooit '+t+'.');
     if(t===7){S.disc={};P.forEach((x,i)=>{const c=cards(x);if(c>7)S.disc[i]=Math.floor(c/2)});S.sub=Object.keys(S.disc).length?'discard':'robber'}
-    else{const got=P.map(()=>[0,0,0,0,0]);S.hex.forEach((h,hi)=>{if(h.num!==t||hi===S.rob)return;HV[hi].forEach(v=>{const b=S.bld[v];if(b)got[b.p][h.res]+=b.c?2:1})});
+    else{const got=P.map(()=>[0,0,0,0,0]);S.hex.forEach((h,hi)=>{if(h.num!==t||hi===S.rob||h.res<0)return;HV[hi].forEach(v=>{const b=S.bld[v];if(b)got[b.p][h.res]+=b.c?2:1})});
       got.forEach((g,i)=>{if(sum(g)){gain(P[i].res,g);lg(S,P[i].name+' krijgt '+g.map((c,r)=>c?c+' '+RN[r].toLowerCase():'').filter(Boolean).join(', ')+'.')}})}
     break}
   case 'discard':{if(S.sub!=='discard'||!(p in S.disc))fail('Je hoeft niets af te leggen.');const g=a.g;if(g.some(x=>x<0)||sum(g)!==S.disc[p]||!has(me.res,g))fail('Leg precies '+S.disc[p]+' kaarten af.');
     pay(me.res,g);delete S.disc[p];lg(S,me.name+' legt '+sum(g)+' kaarten af.');if(!Object.keys(S.disc).length)S.sub='robber';break}
-  case 'robber':{mine();if(S.sub!=='robber')fail('Nu niet.');if(a.h===S.rob||a.h<0||a.h>=HEX.length)fail('Kies een ander vak.');
+  case 'robber':{mine();if(S.sub!=='robber')fail('Nu niet.');if(a.h===S.rob||a.h<0||a.h>=HEX.length||!isLand(S,a.h))fail('Kies een ander landvak.');
     S.rob=a.h;lg(S,me.name+' verplaatst Captain Cancel.');const T=robberTargets(S);
     if(!T.length)S.sub=null;else if(T.length===1){steal(S,T[0]);S.sub=null}else S.sub='steal';break}
   case 'steal':{mine();if(S.sub!=='steal'||!robberTargets(S).includes(a.v))fail('Kies een speler naast Captain Cancel.');steal(S,a.v);S.sub=null;break}
   case 'road':{
-    if(S.sub==='rb'){mine();if(me.roads>=15)fail('Geen wegen meer.');if(!roadOK(S,a.e,p))fail('Daar kan geen weg.');S.rd[a.e]=p;me.roads++;S.rbLeft--;if(S.rbLeft<=0||me.roads>=15)S.sub=null;lg(S,me.name+' bouwt gratis een weg.');updLR(S);break}
-    built();if(me.roads>=15)fail('Je hebt geen wegen meer.');if(!has(me.res,COST.road))fail('Te weinig grondstoffen.');if(!roadOK(S,a.e,p))fail('Daar kan geen weg.');
-    pay(me.res,COST.road);S.rd[a.e]=p;me.roads++;lg(S,me.name+' bouwt een weg.');updLR(S);break}
+    if(S.sub==='rb'){mine();placeRoute(S,p,a.e,!!a.ship,true);S.rbLeft--;if(S.rbLeft<=0)S.sub=null;break}
+    built();const c=a.ship?COST.ship:COST.road;if(!has(me.res,c))fail('Te weinig grondstoffen.');
+    placeRoute(S,p,a.e,!!a.ship,false);pay(me.res,c);break}
   case 'settle':{built();if(me.settl>=5)fail('Je hebt geen dorpen meer (max 5).');if(!has(me.res,COST.settle))fail('Te weinig grondstoffen.');if(!spotOK(S,a.v,p,false))fail('Daar mag je geen dorp bouwen.');
-    pay(me.res,COST.settle);S.bld[a.v]={p,c:0};me.settl++;lg(S,me.name+' bouwt een dorp.');updLR(S);break}
+    pay(me.res,COST.settle);S.bld[a.v]={p,c:0};me.settl++;lg(S,me.name+' bouwt een dorp.');
+    if(S.sea){me.isl=me.isl||[];const is=vertIsl(S,a.v);if(!is.includes(0)){is.forEach(k=>{if(!me.isl.includes(k)){me.isl.push(k);lg(S,me.name+' ontdekt een nieuw eiland: +2 punten!')}})}}
+    updLR(S);break}
   case 'city':{built();if(me.cities>=4)fail('Je hebt geen steden meer (max 4).');if(!has(me.res,COST.city))fail('Te weinig grondstoffen.');const b=S.bld[a.v];if(!b||b.p!==p||b.c)fail('Kies een eigen dorp.');
     pay(me.res,COST.city);b.c=1;me.settl--;me.cities++;lg(S,me.name+' bouwt een stad.');break}
   case 'buydev':{built();if(!S.deck.length)fail('De stapel is op.');if(!has(me.res,COST.dev))fail('Te weinig grondstoffen.');
@@ -12606,7 +12681,7 @@ function act(S0,p,a){
     if(a.c==='jp'&&!(a.r1>=0&&a.r1<5&&a.r2>=0&&a.r2<5))fail('Kies 2 grondstoffen.');if(a.c==='mo'&&!(a.r>=0&&a.r<5))fail('Kies een grondstof.');
     me.dev.splice(i,1);S.devPlayed=true;lg(S,me.name+' speelt '+DEVN[a.c]+'.');
     if(a.c==='kn'){me.kn++;if(me.kn>=3&&me.kn>S.la.n&&S.la.p!==p){S.la={p,n:me.kn};lg(S,me.name+' heeft nu de grootste riddermacht.')}else if(S.la.p===p)S.la.n=me.kn;S.sub='robber'}
-    if(a.c==='rb'){S.rbLeft=Math.min(2,15-me.roads);if(S.rbLeft>0)S.sub='rb'}
+    if(a.c==='rb'){S.rbLeft=Math.min(2,(15-me.roads)+(S.sea?15-(me.ships||0):0));if(S.rbLeft>0)S.sub='rb'}
     if(a.c==='jp'){me.res[a.r1]++;me.res[a.r2]++}
     if(a.c==='mo'){let t=0;P.forEach((x,j)=>{if(j!==p){t+=x.res[a.r];x.res[a.r]=0}});me.res[a.r]+=t;lg(S,me.name+' pakt '+t+' '+RN[a.r].toLowerCase()+'.')}
     break}
@@ -12623,7 +12698,7 @@ function act(S0,p,a){
   case 'end':{built();if(S.trade)S.trade=null;me.dev.push(...me.fresh);me.fresh=[];S.devPlayed=false;S.rolled=false;S.cur=(S.cur+1)%S.n;S.dice=[0,0];lg(S,'Beurt voor '+P[S.cur].name+'.');break}
   default:fail('Onbekende actie.');
   }
-  if(S.ph==='main'&&vp(S,S.cur)>=WINVP){S.ph='over';S.win=S.cur;lg(S,P[S.cur].name+' wint met '+vp(S,S.cur)+' punten!')}
+  if(S.ph==='main'&&vp(S,S.cur)>=goal(S)){S.ph='over';S.win=S.cur;lg(S,P[S.cur].name+' wint met '+vp(S,S.cur)+' punten!')}
   S.seq++;return S;
 }
 
@@ -12671,28 +12746,47 @@ function hexArt(r,x,y){
 function pips(n){return n?6-Math.abs(7-n):0}
 function boardSVG(opt){
   const o=opt||{};const st=o.S;
-  const out=[];
+  const out=[];const [bx,by,bw,bh]=BOX;
   out.push(`<defs><radialGradient id="sea" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#1b93b3"/><stop offset="1" stop-color="#0b5f7a"/></radialGradient></defs>`);
-  out.push(`<rect x="-300" y="-300" width="600" height="600" fill="url(#sea)"/>`);
-  // sand outline
-  const sandPts=HEX.map(h=>h).filter(()=>1);
-  out.push(`<g fill="#f3e3b5">`+HEX.map(h=>`<circle cx="${h.x}" cy="${h.y}" r="${SZ*1.12}"/>`).join('')+`</g>`);
-  if(st){st.ports.forEach(pt=>{const ed=E[pt.e],a=V[ed.a],b=V[ed.b];const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;const d=Math.hypot(mx,my);const px=mx+mx/d*30,py=my+my/d*30;
+  out.push(`<rect x="${bx-400}" y="${by-400}" width="${bw+800}" height="${bh+800}" fill="url(#sea)"/>`);
+  const land=i=>!st||st.hex[i].res>-2;
+  const poly=i=>HV[i].map(v=>V[v].x.toFixed(1)+','+V[v].y.toFixed(1)).join(' ');
+  if(st&&st.sea){
+    // zeevakken
+    HEX.forEach((h,i)=>{if(land(i))return;out.push(`<polygon points="${poly(i)}" fill="#1586a5" stroke="rgba(255,255,255,.10)" stroke-width="1.5"/><path d="M${h.x-14} ${h.y-4}q4-4 8 0t8 0M${h.x-4} ${h.y+8}q4-4 8 0t8 0" stroke="rgba(255,255,255,.28)" stroke-width="1.6" fill="none"/>`)});
+    // territoriale wateren (TTW): band rond elke kust
+    const lp=HEX.map((h,i)=>land(i)?`<polygon points="${poly(i)}"/>`:'').join('');
+    out.push(`<g fill="none" stroke="#ffffff" stroke-width="40" stroke-linejoin="round" stroke-dasharray="7 5" opacity=".85">${lp}</g>`);
+    out.push(`<g fill="none" stroke="#3f9fbb" stroke-width="36" stroke-linejoin="round">${lp}</g>`);
+  }
+  out.push(`<g fill="#f3e3b5">`+HEX.map((h,i)=>land(i)?`<circle cx="${h.x}" cy="${h.y}" r="${SZ*1.12}"/>`:'').join('')+`</g>`);
+  if(st&&st.sea){// sand alleen tot de kust: zeevakken eroverheen tekenen zodat de zandrand niet in zee valt
+    HEX.forEach((h,i)=>{if(land(i))return;out.push(`<polygon points="${poly(i)}" fill="none"/>`)});
+  }
+  if(st){st.ports.forEach(pt=>{const ed=E[pt.e],a=V[ed.a],b=V[ed.b];const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;const lh=ed.h.find(h=>land(h));const c=HEX[lh];let dx=mx-c.x,dy=my-c.y;const d=Math.hypot(dx,dy)||1;const px=mx+dx/d*30,py=my+dy/d*30;
     out.push(`<path d="M${a.x} ${a.y}L${px} ${py}L${b.x} ${b.y}" stroke="#7a5a2c" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="${px}" cy="${py}" r="15" fill="${pt.t<0?'#fff':RC[pt.t]}" stroke="#7a5a2c" stroke-width="2.5"/><text x="${px}" y="${py+4.5}" text-anchor="middle" font-size="12" font-weight="800" fill="${pt.t<0||pt.t===3?'#222':'#fff'}">${pt.t<0?'3:1':'2:1'}</text>`)})}
   HEX.forEach((h,i)=>{
-    const r=st?st.hex[i].res:[0,1,2,3,4,0,3,2,-1,4,3,1,2,0,4,3,1,2,0][i];
-    const pts=HV[i].map(v=>V[v].x.toFixed(1)+','+V[v].y.toFixed(1)).join(' ');
+    if(!land(i))return;
+    const r=st?st.hex[i].res:[0,1,2,3,4,0,3,2,-1,4,3,1,2,0,4,3,1,2,0][i%19];
+    const pts=poly(i);
     out.push(`<polygon points="${pts}" fill="${r<0?DESERT:RC[r]}" stroke="#f3e3b5" stroke-width="3" stroke-linejoin="round"/>`);
     out.push(`<polygon points="${pts}" fill="none" stroke="rgba(0,0,0,.12)" stroke-width="1" transform="translate(0 1.5)"/>`);
     out.push(hexArt(r,h.x,h.y-14));
     const num=st?st.hex[i].num:0;
     if(num){const hot=num===6||num===8;out.push(`<circle cx="${h.x}" cy="${h.y+14}" r="13" fill="#fdf6e3" stroke="#8a7550" stroke-width="1.2"/><text x="${h.x}" y="${h.y+18.5}" text-anchor="middle" font-size="${hot?15:13}" font-weight="800" fill="${hot?'#c62f1d':'#2a2a2a'}">${num}</text>`);
       const k=pips(num);for(let j=0;j<k;j++)out.push(`<circle cx="${h.x-(k-1)*2.2+j*4.4}" cy="${h.y+23.5}" r="1.3" fill="${hot?'#c62f1d':'#2a2a2a'}"/>`)}
-    if(o.hexClick&&o.hexClick(i))out.push(`<polygon points="${pts}" fill="rgba(255,255,255,.28)" stroke="#ffd447" stroke-width="4" class="pulse" data-h="${i}" style="cursor:pointer"/>`);
   });
+  if(st&&st.sea){// TTW-labels in de band, langs de kust
+    const byIsl={};E.forEach((ed,i)=>{const lh=ed.h.filter(h=>land(h));const sh=ed.h.filter(h=>!land(h));if(lh.length!==1||sh.length!==1)return;const k=st.hex[lh[0]].isl;(byIsl[k]=byIsl[k]||[]).push(i)});
+    Object.keys(byIsl).forEach(k=>{const es=byIsl[k];const want=k==='0'?3:1;for(let j=0;j<want;j++){const e=es[Math.floor((j+0.5)*es.length/want)];if(e==null)continue;const ed=E[e],a=V[ed.a],b=V[ed.b];const lh=ed.h.find(h=>land(h));const c=HEX[lh];const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;let dx=mx-c.x,dy=my-c.y;const d=Math.hypot(dx,dy)||1;const tx=mx+dx/d*11,ty=my+dy/d*11;let ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+      out.push(`<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" transform="rotate(${ang.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="900" letter-spacing="1.5" fill="#06384a">TTW</text>`)}});
+  }
+  if(o.hexClick)HEX.forEach((h,i)=>{if(o.hexClick(i))out.push(`<polygon points="${poly(i)}" fill="rgba(255,255,255,.28)" stroke="#ffd447" stroke-width="4" class="pulse" data-h="${i}" style="cursor:pointer"/>`)});
   if(st){
     out.push(`<g transform="translate(${HEX[st.rob].x+20} ${HEX[st.rob].y-2})"><ellipse cx="0" cy="18" rx="9" ry="3" fill="rgba(0,0,0,.35)"/><path d="M-7 17q0-14 4-18a6 6 0 1 1 6 0q4 4 4 18z" fill="#2b2b33" stroke="#fff" stroke-width="1.5"/></g>`);
-    for(const k in st.rd){const ed=E[k],a=V[ed.a],b=V[ed.b];const p=st.rd[k];out.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${PSTROKE[p]}" stroke-width="9" stroke-linecap="round"/><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${PCOL[p]}" stroke-width="5.5" stroke-linecap="round" transform="scale(1)"/>`)}
+    for(const k in st.rd){const ed=E[k],a=V[ed.a],b=V[ed.b];const p=st.rd[k];out.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${PSTROKE[p]}" stroke-width="9" stroke-linecap="round"/><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${PCOL[p]}" stroke-width="5.5" stroke-linecap="round"/>`)}
+    for(const k in (st.sh||{})){const ed=E[k],a=V[ed.a],b=V[ed.b];const p=st.sh[k];const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;let ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+      out.push(`<g transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(1)})"><path d="M-13 1H13L8 7H-8Z" fill="${PCOL[p]}" stroke="${PSTROKE[p]}" stroke-width="1.8" stroke-linejoin="round"/><path d="M0 0V-14" stroke="${PSTROKE[p]}" stroke-width="1.8"/><path d="M1.5 -13L10 -1H1.5Z" fill="#fff" stroke="${PSTROKE[p]}" stroke-width="1.2" stroke-linejoin="round"/><path d="M-1.5 -11L-8 -1H-1.5Z" fill="${PCOL[p]}" stroke="${PSTROKE[p]}" stroke-width="1.2" stroke-linejoin="round"/></g>`)}
     if(o.edgeOK)E.forEach((ed,i)=>{if(!o.edgeOK(i))return;const a=V[ed.a],b=V[ed.b];out.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#ffd447" stroke-width="7" stroke-linecap="round" class="pulse"/><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="transparent" stroke-width="22" pointer-events="stroke" data-e="${i}" style="cursor:pointer"/>`)});
     for(const k in st.bld){const b=st.bld[k],v=V[k];const f=PCOL[b.p],s=PSTROKE[b.p];
       out.push(b.c?`<path d="M${v.x-11} ${v.y+8}v-11l6-6 6 6v-1h10v12z" fill="${f}" stroke="${s}" stroke-width="2" stroke-linejoin="round"/>`:`<path d="M${v.x-7} ${v.y+7}v-8l7-7 7 7v8z" fill="${f}" stroke="${s}" stroke-width="2" stroke-linejoin="round"/>`)}
@@ -12704,7 +12798,7 @@ function boardSVG(opt){
 
 // ================= screens =================
 function home(){
-  const sv=load();
+  const sv=load();setGeo('old');
   $('#app').innerHTML=`<div class="wrap" id="home">
     <div class="hero"><h1>Eilandrijk</h1><p>Bouw dorpen, steden en wegen op een eiland. Verzamel grondstoffen, ruil slim en haal als eerste ${WINVP} punten. Werkt zonder internet.</p></div>
     <svg class="homeboard" viewBox="-250 -230 500 460" aria-hidden="true">${boardSVG({})}</svg>
@@ -12718,15 +12812,29 @@ function home(){
   bindResume(sv);if($('#bLoad'))$('#bLoad').onclick=loadScreen;
   $('#bHot').onclick=hotSetup;$('#bHost').onclick=hostSetup;$('#bJoin').onclick=joinSetup;
 }
+let cfg={big:false,sea:false,win:10};
+function settingsHTML(){
+  const b=(k,v,l)=>`<button class="sm ${cfg[k]===v?'dark':''}" data-cfg="${k}" data-val="${v}">${l}</button>`;
+  return `<div class="col" style="gap:8px;margin-bottom:12px">
+    <div class="row"><span style="width:84px">Kaart</span>${b('big',false,'Normaal')}${b('big',true,'Groot (+50%)')}</div>
+    <div class="row"><span style="width:84px">Spel</span>${b('sea',false,'Basis')}${b('sea',true,'Zeevaarders')}</div>
+    <div class="row"><span style="width:84px">Punten</span><button class="sm" data-win="-1" ${cfg.win<=5?'disabled':''}>−</button><b style="min-width:2em;text-align:center;font-size:18px">${cfg.win}</b><button class="sm" data-win="1" ${cfg.win>=20?'disabled':''}>+</button><span class="mut">om te winnen</span></div>
+    ${cfg.sea?'<p class="mut" style="margin:0">Zeevaarders: eilanden, schepen (hout + eierbal) en +2 punten voor elk nieuw eiland waar je een dorp bouwt. Start op het grote eiland.</p>':''}
+  </div>`;
+}
+function bindSettings(redraw){
+  document.querySelectorAll('[data-cfg]').forEach(x=>x.onclick=()=>{cfg[x.dataset.cfg]=x.dataset.val==='true';redraw()});
+  document.querySelectorAll('[data-win]').forEach(x=>x.onclick=()=>{cfg.win=Math.max(5,Math.min(20,cfg.win+(+x.dataset.win)));redraw()});
+}
 function nameForm(title,n,onGo,extra){
   let cnt=n;
   const draw=()=>{
     let prev=[...document.querySelectorAll('.nmi')].map(i=>i.value);
     $('#app').innerHTML=`<div class="wrap"><div class="card"><h2>${title}</h2>
-      ${extra?`<div class="row" style="margin-bottom:10px"><span>Spelers:</span>${[2,3,4].map(k=>`<button class="sm ${k===cnt?'dark':''}" data-k="${k}">${k}</button>`).join('')}</div>`:''}
+      ${extra?settingsHTML()+`<div class="row" style="margin-bottom:10px"><span style="width:84px">Spelers</span>${[2,3,4,5,6].map(k=>`<button class="sm ${k===cnt?'dark':''}" data-k="${k}">${k}</button>`).join('')}</div>`:''}
       <div class="col">${Array.from({length:cnt},(_,i)=>`<label class="row" style="flex-wrap:nowrap"><span class="dot" style="width:18px;height:18px;border-radius:50%;flex:none;background:${PCOL[i]};border:2px solid ${PSTROKE[i]}"></span><input class="nmi" id="nm${i}" maxlength="12" value="${esc(prev[i]||(cnt===1?'':'Speler '+(i+1)))}" placeholder="Naam"></label>`).join('')}</div>
       <div class="bar"><button id="back">Terug</button><button class="pri" id="go">Verder</button></div></div></div>`;
-    document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{cnt=+b.dataset.k;draw()});
+    document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{cnt=+b.dataset.k;draw()});if(extra)bindSettings(draw);
     $('#back').onclick=home;$('#go').onclick=()=>{const ns=[...document.querySelectorAll('.nmi')].map((i,k)=>i.value.trim()||('Speler '+(k+1)));onGo(ns)};
   };draw();
 }
@@ -12744,7 +12852,7 @@ function pickHost(sv){
   $('#back').onclick=home;
   document.querySelectorAll('[data-me]').forEach(b=>b.onclick=async()=>{mode='host';S=sv.S;me=+b.dataset.me;H={name:S.P[me].name,guests:[],started:true};ui={tool:null,panel:null,err:'Tik bovenin op een speler met "verbroken" om hem opnieuw te koppelen.',shown:-1};await warmCam();save();game()});
 }
-function hotSetup(){nameForm('Wie spelen er mee?',4,ns=>{mode='hot';me=0;S=newGame(shuffle(ns));ui={tool:null,panel:null,err:'',shown:-1};save();game()},true)}
+function hotSetup(){nameForm('Wie spelen er mee?',4,ns=>{mode='hot';me=0;S=newGame(shuffle(ns),cfg);ui={tool:null,panel:null,err:'',shown:-1};save();game()},true)}
 
 // ================= networking (WebRTC + QR, geen internet nodig) =================
 const B64=u=>{let s='';u.forEach(b=>s+=String.fromCharCode(b));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
@@ -12828,15 +12936,16 @@ function lobby(){
   $('#app').innerHTML=`<div class="wrap"><div class="card"><h2>Spelers koppelen</h2>
     <p class="mut">Zorg dat iedereen op jouw hotspot zit. Tik op "Speler koppelen" en laat een collega jouw code scannen. Scan daarna de code op zijn scherm.</p>
     <div class="col" style="margin:10px 0">${[H.name].concat(gs.map(g=>g.name)).map((n,i)=>`<div class="row"><span style="width:18px;height:18px;border-radius:50%;background:${PCOL[i]};border:2px solid ${PSTROKE[i]}"></span><b>${esc(n)}</b>${i===0?'<span class="tag">host</span>':(gs[i-1].open?'<span class="mut">verbonden</span>':'<span class="off">verbroken</span>')}</div>`).join('')}</div>
-    <div class="bar"><button class="dark" id="add" ${gs.length>=3?'disabled':''}>+ Speler koppelen</button></div>
+    <div class="bar"><button class="dark" id="add" ${gs.length>=5?'disabled':''}>+ Speler koppelen</button></div>
+    <h2 style="margin-top:14px">Instellingen</h2>${settingsHTML()}
     <div class="bar"><button id="back">Stoppen</button><button class="pri" id="start" ${gs.length<1?'disabled':''}>Start spel (${gs.length+1})</button></div>
     <p class="mut" id="lerr" style="color:#b3261e">${esc(ui.err||'')}</p></div></div>`;
-  $('#add').onclick=()=>pair(null);
+  $('#add').onclick=()=>pair(null);bindSettings(lobby);
   $('#back').onclick=()=>{H.guests.forEach(g=>{try{g.pc.close()}catch(e){}});H=null;home()};
   $('#start').onclick=()=>{
     const gs=H.guests.filter(g=>g.name&&g.open);H.guests=gs;
     const parts=shuffle([{name:H.name,g:null}].concat(gs.map(g=>({name:g.name,g}))));parts.forEach((x,i)=>{if(x.g)x.g.slot=i;else me=i});
-    S=newGame(parts.map(x=>x.name));H.started=true;ui={tool:null,panel:null,err:'',shown:-1};
+    S=newGame(parts.map(x=>x.name),cfg);H.started=true;ui={tool:null,panel:null,err:'',shown:-1};
     gs.forEach(g=>{g.dc.send(JSON.stringify({t:'start',you:g.slot}))});broadcast();save();game()};
 }
 async function pair(slot){
@@ -12901,17 +13010,19 @@ function toolValid(){return S&&S.cur===me}
 
 // ================= game screen =================
 function game(){
-  $('#app').innerHTML=`<div id="game"><div id="top"></div><div id="boardwrap"><svg id="board" viewBox="-250 -228 500 456" preserveAspectRatio="xMidYMid meet"></svg><div id="msg"></div></div><div id="panel"></div></div>`;
+  geoOf(S);
+  $('#app').innerHTML=`<div id="game"><div id="top"></div><div id="boardwrap"><svg id="board" viewBox="${BOX.join(' ')}" preserveAspectRatio="xMidYMid meet"></svg><div id="msg"></div></div><div id="panel"></div></div>`;
   $('#board').addEventListener('click',ev=>{
     const t=ev.target;const d=t.dataset||{};
     if(d.v!=null){const v=+d.v;if(S.ph==='setup'){ui.pend=v;render()}else if(ui.tool==='settle')doAct({t:'settle',v});else if(ui.tool==='city')doAct({t:'city',v})}
-    else if(d.e!=null){const e=+d.e;doAct({t:S.ph==='setup'?'sroad':'road',e})}
+    else if(d.e!=null){const e=+d.e;const vw=viewer();const ship=ui.tool==='ship'||((S.ph==='setup'||S.sub==='rb')&&!roadOK(S,e,vw));doAct({t:S.ph==='setup'?'sroad':'road',e,ship})}
     else if(d.h!=null)doAct({t:'robber',h:+d.h});
   });
   render();
 }
 function render(){
   if(!S||!$('#game'))return;
+  geoOf(S);$('#board').setAttribute('viewBox',BOX.join(' '));
   const vw=viewer();const P=S.P;const myTurn=S.cur===vw;
   // hot seat curtain
   if(mode==='hot'&&ui.shown!==vw&&S.ph!=='over'){curtain(vw);return}
@@ -12923,12 +13034,13 @@ function render(){
   // board highlights
   const o={S};
   if(S.ph!=='setup'||!myTurn||S.ss!=='s')ui.pend=null;
-  if(S.ph==='setup'&&myTurn){if(S.ss==='s'){if(ui.pend!=null)o.ghost={v:ui.pend,p:vw};else o.vertOK=v=>spotOK(S,v,vw,true)}else o.edgeOK=e=>roadOK(S,e,vw)}
+  if(S.ph==='setup'&&myTurn){if(S.ss==='s'){if(ui.pend!=null)o.ghost={v:ui.pend,p:vw};else o.vertOK=v=>spotOK(S,v,vw,true)}else o.edgeOK=e=>roadOK(S,e,vw)||shipOK(S,e,vw)}
   if(S.ph==='main'&&myTurn){
-    if(S.sub==='robber')o.hexClick=h=>h!==S.rob;
-    else if(S.sub==='rb')o.edgeOK=e=>roadOK(S,e,vw);
+    if(S.sub==='robber')o.hexClick=h=>h!==S.rob&&isLand(S,h);
+    else if(S.sub==='rb')o.edgeOK=e=>roadOK(S,e,vw)||shipOK(S,e,vw);
     else if(!S.sub&&S.rolled){
       if(ui.tool==='road')o.edgeOK=e=>roadOK(S,e,vw);
+      if(ui.tool==='ship')o.edgeOK=e=>shipOK(S,e,vw);
       if(ui.tool==='settle')o.vertOK=v=>spotOK(S,v,vw,false);
       if(ui.tool==='city')o.vertOK=v=>S.bld[v]&&S.bld[v].p===vw&&!S.bld[v].c;
     }
@@ -12936,19 +13048,19 @@ function render(){
   $('#board').innerHTML=boardSVG(o);
   // message
   let m='';
-  if(S.ph==='setup')m=myTurn?(S.ss==='s'?(ui.pend!=null?'Klopt deze plek?':'Tik op een gele plek voor je dorp'):'Tik op een gele lijn voor je weg'):P[S.cur].name+' plaatst…';
+  if(S.ph==='setup')m=myTurn?(S.ss==='s'?(ui.pend!=null?'Klopt deze plek?':'Tik op een gele plek voor je dorp'):(S.sea?'Tik op een gele lijn voor je weg of schip':'Tik op een gele lijn voor je weg')):P[S.cur].name+' plaatst…';
   else if(S.ph==='over')m=P[S.win].name+' wint!';
   else if(S.sub==='robber')m=myTurn?'Tik op een vak voor Captain Cancel':P[S.cur].name+' verplaatst Captain Cancel…';
   else if(S.sub==='discard')m='Wie meer dan 7 kaarten heeft, legt de helft af…';
   else if(S.sub==='rb')m=myTurn?'Plaats nog '+S.rbLeft+' gratis weg(en)':'';
-  else if(ui.tool&&myTurn)m={road:'Tik op een gele lijn',settle:'Tik op een gele plek',city:'Tik op een eigen dorp'}[ui.tool];
+  else if(ui.tool&&myTurn)m={road:'Tik op een gele lijn',ship:'Tik op een gele lijn op het water',settle:'Tik op een gele plek',city:'Tik op een eigen dorp'}[ui.tool];
   else if(!myTurn)m=P[S.cur].name+' is aan de beurt';
   $('#msg').innerHTML=m?`<span>${esc(m)}</span>`:'';
   $('#panel').innerHTML=panel(vw);
   bindPanel(vw);
 }
 function curtain(vw){
-  const P=S.P;let why='Jouw beurt';
+  const P=S.P;geoOf(S);$('#board').setAttribute('viewBox',BOX.join(' '));let why='Jouw beurt';
   if(S.sub==='discard')why='Je moet kaarten afleggen';else if(S.trade)why=P[S.trade.from].name+' wil met je ruilen';else if(S.ph==='setup')why='Plaats je startdorp en weg';
   $('#panel').innerHTML=`<div style="text-align:center;padding:10px 0"><div class="mut">Geef de telefoon aan</div><div class="win" style="color:${PSTROKE[vw]}">${esc(P[vw].name)}</div><p class="mut">${why}. Anderen niet kijken!</p><button class="pri" id="iam" style="width:100%">Ik ben ${esc(P[vw].name)}</button><div class="bar"><button class="sm" id="menu">Menu</button></div></div>`;
   $('#top').innerHTML='';$('#msg').innerHTML='';$('#board').innerHTML=boardSVG({S});
@@ -12961,7 +13073,7 @@ function panel(vw){
   const P=S.P,p=P[vw],myTurn=S.cur===vw;let h='';
   const err=ui.err?`<p style="color:#b3261e;font-weight:600;margin:4px 0 8px">${esc(ui.err)}</p>`:'';
   if(ui.panel==='menu')return `<h2>Menu</h2><div class="col"><div class="row" style="flex-wrap:nowrap"><input id="mName" maxlength="30" placeholder="Naam, bijv. Vlucht Rome"><button class="dark" id="mSave" style="flex:none">${ui.saved?'Opgeslagen ✓':'Opslaan'}</button></div><button id="mHome">Naar startscherm (spel blijft bewaard)</button>${mode==='host'?'<p class="mut">Speler weg? Tik bovenaan op zijn naam om opnieuw te koppelen.</p>':''}<button id="mRules">Spelregels</button><button id="mNew">Nieuw spel</button><button class="pri" id="mBack">Terug naar spel</button></div>`;
-  if(ui.panel==='rules')return `<h2>Spelregels in het kort</h2><div class="mut" style="font-size:14px"><p>Begin: iedereen plaatst 2 dorpen met elk een weg (heen en terug). Het 2e dorp geeft direct grondstoffen.</p><p>Je beurt: gooi, alle vakken met dat getal leveren grondstoffen aan aangrenzende dorpen (1) en steden (2). Bouw daarna en ruil.</p><p>Weg = hout+klei · Dorp = hout+klei+eierbal+graan · Stad = 2 graan+3 erts · Ontwikkeling = eierbal+graan+erts.</p><p>Dorpen moeten minstens 2 wegstukken van elkaar af staan en (na de start) aan je eigen weg liggen.</p><p>Een 7: wie meer dan 7 kaarten heeft legt de helft af, daarna verplaats je Captain Cancel en steel je een kaart. Het vak met Captain Cancel levert niets op.</p><p>Bank: 4 gelijk voor 1, met een haven 3:1 of 2:1. Langste weg (min. 5) en grootste riddermacht (min. 3) zijn elk 2 punten waard. Wie eerst ${WINVP} punten heeft, wint.</p></div><button class="pri" id="mBack" style="width:100%">Terug</button>`;
+  if(ui.panel==='rules')return `<h2>Spelregels in het kort</h2><div class="mut" style="font-size:14px"><p>Begin: iedereen plaatst 2 dorpen met elk een weg (heen en terug). Het 2e dorp geeft direct grondstoffen.</p><p>Je beurt: gooi, alle vakken met dat getal leveren grondstoffen aan aangrenzende dorpen (1) en steden (2). Bouw daarna en ruil.</p><p>Weg = hout+klei · Dorp = hout+klei+eierbal+graan · Stad = 2 graan+3 erts · Ontwikkeling = eierbal+graan+erts.</p><p>Dorpen moeten minstens 2 wegstukken van elkaar af staan en (na de start) aan je eigen weg liggen.</p><p>Een 7: wie meer dan 7 kaarten heeft legt de helft af, daarna verplaats je Captain Cancel en steel je een kaart. Het vak met Captain Cancel levert niets op.</p><p>Bank: 4 gelijk voor 1, met een haven 3:1 of 2:1. Langste weg (min. 5) en grootste riddermacht (min. 3) zijn elk 2 punten waard. Wie eerst ${goal(S)} punten heeft, wint.</p>${S.sea?'<p><b>Zeevaarders:</b> schepen (hout + eierbal) varen over water en moeten aan je dorp of eigen schip liggen. Een weg gaat alleen over een dorp over in een schip. Een dorp op een nieuw eiland geeft eenmalig +2 punten. Schepen tellen mee voor de langste handelsroute. TTW = territoriale wateren rond de kust.</p>':''}</div><button class="pri" id="mBack" style="width:100%">Terug</button>`;
   if(S.ph==='over')return `<div style="text-align:center"><div class="win" style="color:${PSTROKE[S.win]}">${esc(P[S.win].name)} wint!</div><p>${P.map((x,i)=>esc(x.name)+': '+vp(S,i)).join(' · ')}</p>${mode!=='guest'?'<button class="pri" id="mNew" style="width:100%">Nieuw spel</button>':''}</div>`;
   h+=err;
   // discard
@@ -12992,6 +13104,7 @@ function panel(vw){
   const bt=(id,label,c,dis)=>`<button id="${id}" class="${ui.tool===id.slice(1).toLowerCase()?'sel':''}" ${dis?'disabled':''}>${label}<i>${c}</i></button>`;
   h+=`<div class="acts">
     ${bt('tRoad','Weg','hout klei',!can('road')||p.roads>=15)}
+    ${S.sea?bt('tShip','Schip','hout eierbal',!can('ship')||(p.ships||0)>=15):''}
     ${bt('tSettle','Dorp','h k e g',!can('settle')||p.settl>=5)}
     ${bt('tCity','Stad','2 graan 3 erts',!can('city')||p.cities>=4||!p.settl)}
     ${bt('bBuy','Kaart','eierbal graan erts',!can('dev')||!S.deck.length)}
@@ -13031,11 +13144,11 @@ function bindPanel(vw){
   on('mBack',()=>{ui.panel=null;render()});on('mRules',()=>{ui.panel='rules';render()});
   on('mHome',()=>{ui.panel=null;save();if(mode==='host'&&H){H.guests.forEach(g=>{try{g.pc.close()}catch(e){}});H=null}if(mode==='guest'&&net){try{net.pc.close()}catch(e){}net=null}home()});
   on('mSave',()=>{ui.saved=saveSlot($('#mName').value);render();setTimeout(()=>{ui.saved=false;if(ui.panel==='menu')render()},2500)});
-  on('mNew',()=>{if(mode==='host'){if(H&&H.guests.length){S=newGame(P.map(x=>x.name));ui.panel=null;broadcast();save();render()}}else if(mode==='hot'){if(ui.newc){ui.newc=0;try{localStorage.removeItem('eilandrijk')}catch(e){}hotSetup()}else{ui.newc=1;const b=$('#mNew');b.textContent='Zeker weten? Tik nog een keer';b.classList.add('pri')}}else home()});
+  on('mNew',()=>{if(mode==='host'){if(H&&H.guests.length){S=newGame(P.map(x=>x.name),{big:/b/.test(S.lay||''),sea:!!S.sea,win:goal(S)});ui.panel=null;broadcast();save();render()}}else if(mode==='hot'){if(ui.newc){ui.newc=0;try{localStorage.removeItem('eilandrijk')}catch(e){}hotSetup()}else{ui.newc=1;const b=$('#mNew');b.textContent='Zeker weten? Tik nog een keer';b.classList.add('pri')}}else home()});
   on('bMenu',()=>{ui.panel='menu';render()});
   on('bRoll',()=>doAct({t:'roll'}));on('bEnd',()=>{ui.tool=null;doAct({t:'end'})});
   on('bBuy',()=>doAct({t:'buydev'}));
-  ['tRoad','tSettle','tCity'].forEach(id=>on(id,()=>{const t=id.slice(1).toLowerCase();ui.tool=ui.tool===t?null:t;ui.err='';render()}));
+  ['tRoad','tShip','tSettle','tCity'].forEach(id=>on(id,()=>{const t=id.slice(1).toLowerCase();ui.tool=ui.tool===t?null:t;ui.err='';render()}));
   on('bBank',()=>{ui.panel='bank';ui.sel=null;ui.tool=null;render()});on('bTrade',()=>{ui.panel='trade';ui.sel=null;ui.tool=null;render()});on('bDev',()=>{ui.panel='dev';ui.sel=null;ui.tool=null;render()});
   on('pBack',()=>{ui.panel=null;ui.sel=null;render()});
   on('pYes',()=>{const v=ui.pend;ui.pend=null;doAct({t:'ssettle',v})});on('pNo',()=>{ui.pend=null;render()});
@@ -13056,7 +13169,7 @@ function bindPanel(vw){
   document.querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{ui.sel.r=+b.dataset.rr;render()});
 }
 
-window.__ER={act,newGame,longest,get S(){return S},set S(v){S=v},V,E,HEX,spotOK,roadOK,render:()=>render(),get mode(){return mode}};
+window.__ER={act,newGame,longest,shipOK,setGeo,get S(){return S},set S(v){S=v},get V(){return V},get E(){return E},get HEX(){return HEX},spotOK,roadOK,render:()=>render(),get mode(){return mode}};
 home();
 }
 </script>
