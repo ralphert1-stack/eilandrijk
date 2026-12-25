@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="claude:search" content="Eilandrijk is een bordspel over het bouwen van dorpen, steden en wegen op een eiland van zeshoeken. Spelers gooien dobbelstenen, verzamelen hout, klei, eierballen, graan en erts, ruilen met elkaar en racen naar 10 punten. Te spelen op één telefoon door door te geven of op meerdere telefoons die offline koppelen via QR-codes.">
+<meta name="claude:search" content="Eilandrijk is een bordspel over het bouwen van dorpen, steden en wegen op een eiland van zeshoeken. Spelers gooien dobbelstenen, verzamelen leuningen, klei, eierballen, graan en erts, ruilen met elkaar en racen naar 10 punten. Te spelen op één telefoon door door te geven of op meerdere telefoons die offline koppelen via QR-codes.">
 <style>
 :root{color-scheme:light;--sea:#0b5f7a;--sea2:#0e7c99;--sand:#f3e3b5;--ink:#1d2326;--card:#fffaf0;--line:#d8c99c;--acc:#e8553e;--mut:#6b6f63}
 *{box-sizing:border-box;min-width:0}
@@ -12481,7 +12481,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 <script>
 {
 // ================= constants =================
-const RN=['Hout','Klei','Eierbal','Graan','Erts'];
+const RN=['Leuning','Klei','Eierbal','Graan','Erts'];
 const RC=['#2f6b34','#b5552f','#cf5a7a','#e0b43a','#7b8590'];
 const DESERT='#e6cf8f';
 const PCOL=['#d7312b','#1f5fd1','#f2f2f2','#f08c1a','#8e44d6','#22c4cc'];
@@ -12498,7 +12498,7 @@ const sum=a=>a.reduce((x,y)=>x+y,0);
 
 // ================= geometry (deterministic from layout, same on every phone) =================
 const SZ=50,SQ=Math.sqrt(3);
-const LAYOUTS={n:[3,4,5,4,3],b:[3,4,5,6,5,4,3],sn:[4,5,6,7,6,5,4],sb:[4,5,6,7,8,7,6,5,4]};
+const LAYOUTS={n:[3,4,5,4,3],b:[3,4,5,6,5,4,3],sn:[5,6,7,8,7,6,5],sb:[5,6,7,8,9,8,7,6,5]};
 let HEX,V,E,HV,HADJ,GKEY=null,BOX;
 function setGeo(key){
   key=key||'old';if(key===GKEY)return;GKEY=key;
@@ -12524,9 +12524,12 @@ const vertIsl=(S,v)=>[...new Set(V[v].h.filter(h=>isLand(S,h)).map(h=>S.hex[h].i
 // ================= game logic =================
 function resPool(n,deserts){const base=[0,0,0,0,1,1,1,2,2,2,2,3,3,3,3,4,4,4];const out=[];for(let i=0;out.length<n-deserts;i++)out.push(base[i%base.length]);for(let i=0;i<deserts;i++)out.push(-1);return out}
 function numPool(n){const base=[2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12];const extra=[2,3,4,5,6,8,9,10,11,12];const out=[];let i=0;while(out.length<n){out.push(i<18?base[i]:extra[(i-18)%extra.length]);i++}return out}
+// vertices within 1 edge of existing land: a new island may not touch these, so you need at least 2 ships to reach it
+function blockedV(taken){const b=new Set();taken.forEach(h=>HV[h].forEach(v=>{b.add(v);V[v].n.forEach(u=>b.add(u))}));return b}
+const farOK=(h,blk)=>HV[h].every(v=>!blk.has(v));
 function grow(cands,size,seed,taken,gap){// grow a blob of hexes from seed
-  const blob=[seed];const inBlob=new Set(blob);
-  while(blob.length<size){const fr=[];blob.forEach(h=>HADJ[h].forEach(j=>{if(!inBlob.has(j)&&cands.has(j)&&!taken.has(j)&&!(gap&&HADJ[j].some(k=>taken.has(k))))fr.push(j)}));if(!fr.length)break;const j=fr[Math.floor(Math.random()*fr.length)];blob.push(j);inBlob.add(j)}
+  const blob=[seed];const inBlob=new Set(blob);const blk=gap?blockedV(taken):null;
+  while(blob.length<size){const fr=[];blob.forEach(h=>HADJ[h].forEach(j=>{if(!inBlob.has(j)&&cands.has(j)&&!taken.has(j)&&!(gap&&!farOK(j,blk)))fr.push(j)}));if(!fr.length)break;const j=fr[Math.floor(Math.random()*fr.length)];blob.push(j);inBlob.add(j)}
   return blob;
 }
 function makeMap(cfg){
@@ -12543,9 +12546,9 @@ function makeMap(cfg){
       const byX=HEX.map((h,i)=>i).sort((a,b)=>HEX[a].x-HEX[b].x);const seed=byX[Math.floor(N*0.3)+Math.floor(Math.random()*3)];
       grow(all,mainSize,seed,taken,false).forEach(h=>{taken.add(h);hex[h].isl=0;hex[h].res=0});
       let ok=true;
-      isl.forEach((sz,k)=>{const free=[...all].filter(h=>!taken.has(h)&&!HADJ[h].some(j=>taken.has(j)));if(!free.length){ok=false;return}
+      let nIsl=0;isl.forEach((sz,k)=>{const blk=blockedV(taken);const free=[...all].filter(h=>!taken.has(h)&&farOK(h,blk));if(!free.length)return;nIsl++;
         const s=free[Math.floor(Math.random()*free.length)];const b=grow(all,sz,s,taken,true);b.forEach(h=>{taken.add(h);hex[h].isl=k+1;hex[h].res=0})});
-      if(!ok)continue;
+      if(nIsl<(big?3:2))continue;
     }
     const land=hex.map((h,i)=>i).filter(i=>hex[i].res>-2);
     const res=shuffle(resPool(land.length,sea?(big?2:1):(big?2:1)));
@@ -12733,7 +12736,7 @@ function hostApply(p,a,ch){try{S=act(S,p,a);broadcast();save();render()}catch(e)
 // ================= board render =================
 function hexArt(r,x,y){
   const g=[];
-  if(r===0){[[-16,-8],[6,-14],[14,6],[-6,8]].forEach(([dx,dy])=>g.push(`<path d="M${x+dx} ${y+dy-11}l-7 13h14z" fill="#1d4a22"/><rect x="${x+dx-1.5}" y="${y+dy+2}" width="3" height="4" fill="#5a3a1a"/>`))}
+  if(r===0){const w='#c99556',d='#6b4420';g.push(`<g transform="translate(${x} ${y+8})"><path d="M-24 12h12v-6h12v-6h12v-6h12v18z" fill="#d9c7a0" stroke="#8a7550" stroke-width="1"/>${[-18,-6,6,18].map((px,i)=>`<rect x="${px-1.3}" y="${-10-i*6}" width="2.6" height="12" fill="${d}"/>`).join('')}<path d="M-22 -10L22 -26" stroke="${w}" stroke-width="5" stroke-linecap="round"/><path d="M-22 -7.8L22 -23.8" stroke="${d}" stroke-width="1" stroke-linecap="round"/></g>`)}
   if(r===1){for(let i=0;i<3;i++)for(let j=0;j<3-i%2;j++)g.push(`<rect x="${x-17+j*12+(i%2)*6}" y="${y-14+i*7}" width="10" height="5" rx="1" fill="#8c3a1c"/>`)}
   if(r===2){const ball=(cx,cy,R)=>`<circle cx="${cx}" cy="${cy}" r="${R}" fill="#8a4a14"/><circle cx="${cx-R*.25}" cy="${cy-R*.25}" r="${R*.8}" fill="#b5651d"/>`+[[-.4,-.3],[.3,-.5],[.1,.3],[-.3,.4],[.5,.1]].map(([a,b])=>`<circle cx="${cx+a*R}" cy="${cy+b*R}" r="${R*.09}" fill="#e3a65a"/>`).join('');
     const half=(cx,cy,R)=>`<circle cx="${cx}" cy="${cy}" r="${R}" fill="#8a4a14"/><circle cx="${cx}" cy="${cy}" r="${R*.86}" fill="#f0d9a8"/><ellipse cx="${cx}" cy="${cy}" rx="${R*.6}" ry="${R*.66}" fill="#fff"/><circle cx="${cx}" cy="${cy+R*.05}" r="${R*.34}" fill="#f6b400"/>`;
@@ -12778,8 +12781,8 @@ function boardSVG(opt){
   });
   if(st&&st.sea){// TTW-labels in de band, langs de kust
     const byIsl={};E.forEach((ed,i)=>{const lh=ed.h.filter(h=>land(h));const sh=ed.h.filter(h=>!land(h));if(lh.length!==1||sh.length!==1)return;const k=st.hex[lh[0]].isl;(byIsl[k]=byIsl[k]||[]).push(i)});
-    Object.keys(byIsl).forEach(k=>{const es=byIsl[k];const want=k==='0'?3:1;for(let j=0;j<want;j++){const e=es[Math.floor((j+0.5)*es.length/want)];if(e==null)continue;const ed=E[e],a=V[ed.a],b=V[ed.b];const lh=ed.h.find(h=>land(h));const c=HEX[lh];const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;let dx=mx-c.x,dy=my-c.y;const d=Math.hypot(dx,dy)||1;const tx=mx+dx/d*11,ty=my+dy/d*11;let ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
-      out.push(`<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" transform="rotate(${ang.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="900" letter-spacing="1.5" fill="#06384a">TTW</text>`)}});
+    Object.keys(byIsl).forEach(k=>{const es=byIsl[k];const want=k==="0"?2:1;for(let j=0;j<want;j++){const e=es[Math.floor((j+0.5)*es.length/want)];if(e==null)continue;const ed=E[e],a=V[ed.a],b=V[ed.b];const lh=ed.h.find(h=>land(h));const c=HEX[lh];const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;let dx=mx-c.x,dy=my-c.y;const d=Math.hypot(dx,dy)||1;const tx=mx+dx/d*11,ty=my+dy/d*11;let ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+      out.push(`<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" transform="rotate(${ang.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="900" fill="#06384a">Tee Tee Wee</text>`)}});
   }
   if(o.hexClick)HEX.forEach((h,i)=>{if(o.hexClick(i))out.push(`<polygon points="${poly(i)}" fill="rgba(255,255,255,.28)" stroke="#ffd447" stroke-width="4" class="pulse" data-h="${i}" style="cursor:pointer"/>`)});
   if(st){
@@ -12819,7 +12822,7 @@ function settingsHTML(){
     <div class="row"><span style="width:84px">Kaart</span>${b('big',false,'Normaal')}${b('big',true,'Groot (+50%)')}</div>
     <div class="row"><span style="width:84px">Spel</span>${b('sea',false,'Basis')}${b('sea',true,'Zeevaarders')}</div>
     <div class="row"><span style="width:84px">Punten</span><button class="sm" data-win="-1" ${cfg.win<=5?'disabled':''}>−</button><b style="min-width:2em;text-align:center;font-size:18px">${cfg.win}</b><button class="sm" data-win="1" ${cfg.win>=20?'disabled':''}>+</button><span class="mut">om te winnen</span></div>
-    ${cfg.sea?'<p class="mut" style="margin:0">Zeevaarders: eilanden, schepen (hout + eierbal) en +2 punten voor elk nieuw eiland waar je een dorp bouwt. Start op het grote eiland.</p>':''}
+    ${cfg.sea?'<p class="mut" style="margin:0">Zeevaarders: eilanden, schepen (leuning + eierbal) en +2 punten voor elk nieuw eiland waar je een dorp bouwt. Start op het grote eiland.</p>':''}
   </div>`;
 }
 function bindSettings(redraw){
@@ -13073,7 +13076,7 @@ function panel(vw){
   const P=S.P,p=P[vw],myTurn=S.cur===vw;let h='';
   const err=ui.err?`<p style="color:#b3261e;font-weight:600;margin:4px 0 8px">${esc(ui.err)}</p>`:'';
   if(ui.panel==='menu')return `<h2>Menu</h2><div class="col"><div class="row" style="flex-wrap:nowrap"><input id="mName" maxlength="30" placeholder="Naam, bijv. Vlucht Rome"><button class="dark" id="mSave" style="flex:none">${ui.saved?'Opgeslagen ✓':'Opslaan'}</button></div><button id="mHome">Naar startscherm (spel blijft bewaard)</button>${mode==='host'?'<p class="mut">Speler weg? Tik bovenaan op zijn naam om opnieuw te koppelen.</p>':''}<button id="mRules">Spelregels</button><button id="mNew">Nieuw spel</button><button class="pri" id="mBack">Terug naar spel</button></div>`;
-  if(ui.panel==='rules')return `<h2>Spelregels in het kort</h2><div class="mut" style="font-size:14px"><p>Begin: iedereen plaatst 2 dorpen met elk een weg (heen en terug). Het 2e dorp geeft direct grondstoffen.</p><p>Je beurt: gooi, alle vakken met dat getal leveren grondstoffen aan aangrenzende dorpen (1) en steden (2). Bouw daarna en ruil.</p><p>Weg = hout+klei · Dorp = hout+klei+eierbal+graan · Stad = 2 graan+3 erts · Ontwikkeling = eierbal+graan+erts.</p><p>Dorpen moeten minstens 2 wegstukken van elkaar af staan en (na de start) aan je eigen weg liggen.</p><p>Een 7: wie meer dan 7 kaarten heeft legt de helft af, daarna verplaats je Captain Cancel en steel je een kaart. Het vak met Captain Cancel levert niets op.</p><p>Bank: 4 gelijk voor 1, met een haven 3:1 of 2:1. Langste weg (min. 5) en grootste riddermacht (min. 3) zijn elk 2 punten waard. Wie eerst ${goal(S)} punten heeft, wint.</p>${S.sea?'<p><b>Zeevaarders:</b> schepen (hout + eierbal) varen over water en moeten aan je dorp of eigen schip liggen. Een weg gaat alleen over een dorp over in een schip. Een dorp op een nieuw eiland geeft eenmalig +2 punten. Schepen tellen mee voor de langste handelsroute. TTW = territoriale wateren rond de kust.</p>':''}</div><button class="pri" id="mBack" style="width:100%">Terug</button>`;
+  if(ui.panel==='rules')return `<h2>Spelregels in het kort</h2><div class="mut" style="font-size:14px"><p>Begin: iedereen plaatst 2 dorpen met elk een weg (heen en terug). Het 2e dorp geeft direct grondstoffen.</p><p>Je beurt: gooi, alle vakken met dat getal leveren grondstoffen aan aangrenzende dorpen (1) en steden (2). Bouw daarna en ruil.</p><p>Weg = leuning+klei · Dorp = leuning+klei+eierbal+graan · Stad = 2 graan+3 erts · Ontwikkeling = eierbal+graan+erts.</p><p>Dorpen moeten minstens 2 wegstukken van elkaar af staan en (na de start) aan je eigen weg liggen.</p><p>Een 7: wie meer dan 7 kaarten heeft legt de helft af, daarna verplaats je Captain Cancel en steel je een kaart. Het vak met Captain Cancel levert niets op.</p><p>Bank: 4 gelijk voor 1, met een haven 3:1 of 2:1. Langste weg (min. 5) en grootste riddermacht (min. 3) zijn elk 2 punten waard. Wie eerst ${goal(S)} punten heeft, wint.</p>${S.sea?'<p><b>Zeevaarders:</b> schepen (leuning + eierbal) varen over water en moeten aan je dorp of eigen schip liggen. Een weg gaat alleen over een dorp over in een schip. Een dorp op een nieuw eiland geeft eenmalig +2 punten. Schepen tellen mee voor de langste handelsroute. Tee Tee Wee = territoriale wateren rond de kust.</p>':''}</div><button class="pri" id="mBack" style="width:100%">Terug</button>`;
   if(S.ph==='over')return `<div style="text-align:center"><div class="win" style="color:${PSTROKE[S.win]}">${esc(P[S.win].name)} wint!</div><p>${P.map((x,i)=>esc(x.name)+': '+vp(S,i)).join(' · ')}</p>${mode!=='guest'?'<button class="pri" id="mNew" style="width:100%">Nieuw spel</button>':''}</div>`;
   h+=err;
   // discard
@@ -13103,8 +13106,8 @@ function panel(vw){
   const can=c=>has(p.res,COST[c]);
   const bt=(id,label,c,dis)=>`<button id="${id}" class="${ui.tool===id.slice(1).toLowerCase()?'sel':''}" ${dis?'disabled':''}>${label}<i>${c}</i></button>`;
   h+=`<div class="acts">
-    ${bt('tRoad','Weg','hout klei',!can('road')||p.roads>=15)}
-    ${S.sea?bt('tShip','Schip','hout eierbal',!can('ship')||(p.ships||0)>=15):''}
+    ${bt('tRoad','Weg','leuning klei',!can('road')||p.roads>=15)}
+    ${S.sea?bt('tShip','Schip','leuning eierbal',!can('ship')||(p.ships||0)>=15):''}
     ${bt('tSettle','Dorp','h k e g',!can('settle')||p.settl>=5)}
     ${bt('tCity','Stad','2 graan 3 erts',!can('city')||p.cities>=4||!p.settl)}
     ${bt('bBuy','Kaart','eierbal graan erts',!can('dev')||!S.deck.length)}
